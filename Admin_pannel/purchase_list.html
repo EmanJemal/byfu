@@ -43,116 +43,133 @@
       messagingSenderId: "133527815399",
       appId: "1:133527815399:web:8ef671206d0478824ece42"
     };
-
+  
+    // Initialize Firebase
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
-
+    const auth = firebase.auth();
+  
     let allExportRows = [];
+  
     function hideLoader() {
-          document.getElementById("loader").style.display = "none";
-          document.querySelector(".products").style.visibility = "visible";
-          document.querySelector(".products").style.opacity = "1";
-        }
-
-
-        const auth = firebase.auth();
-
-auth.onAuthStateChanged((user) => {
-  if (!user) {
-    // If not signed in, redirect to login
-    window.location.href = "../loginpage.html";
-  }
-});
-
+      document.getElementById("loader").style.display = "none";
+    }
+  
+    // Redirect if not logged in
+    auth.onAuthStateChanged((user) => {
+      if (!user) {
+        window.location.href = "../loginpage.html";
+      } else {
+        loadPurchases(); // only load after auth
+      }
+    });
+  
     async function loadPurchases() {
-      const [productsSnap, screenshotsSnap, purchasesSnap] = await Promise.all([
-        db.ref("products").once("value"),
-        db.ref("Screenshot_id").once("value"),
-        db.ref("purchases").once("value")
-      ]);
-
-      const productMap = productsSnap.val() || {};
-      const screenshotMap = screenshotsSnap.val() || {};
-      const purchases = purchasesSnap.val() || {};
-
-      const container = document.getElementById("purchaseContainer");
-      Object.values(purchases).reverse().forEach(purchase => {
-        const box = document.createElement("div");
-        box.className = "purchase-box";
-
-        const productHTML = (purchase.products || []).map(prod => {
-          const img = productMap[prod.id]?.image || '../products/placeholder.jpg';
-          const imageUrl = img.startsWith('AgA') 
-            ? `https://byfu-production-fe07.up.railway.app/telegram-image/${img}`
-            : (img.startsWith('http') ? img : '../products/placeholder.jpg');
-
-          allExportRows.push({
-            Customer: purchase.customerName || '',
-            Date: purchase.date || '',
-            Seller: purchase.nameofseller || '',
-            ProductName: prod.name || '',
-            ProductCode: prod.code || '',
-            Price: prod.price || '',
-            Qty: prod.qty || '',
-            Choice: prod.choice || '',
-            FullPayment: purchase.fullPayment ? 'Yes' : 'No',
-            FullSet: purchase.fullSet ? 'Yes' : 'No',
-            MobileBank: purchase.mobileBank ? 'Yes' : 'No'
-          });
-
-          return `
-            <div class="product-entry">
-              <div class="image-group">
-                <img src="${imageUrl}" class="product-img" alt="product" />
-                <div class="details">
-                  <p><strong>Name:</strong> ${prod.name}</p>
-                  <p><strong>Code:</strong> ${prod.code}</p>
-                  <p><strong>Price:</strong> ${prod.price} birr</p>
-                  <p><strong>Qty:</strong> ${prod.qty}</p>
-                  <p><strong>Choice:</strong> ${prod.choice}</p>
+      try {
+        const [productsSnap, screenshotsSnap, purchasesSnap] = await Promise.all([
+          db.ref("products").once("value"),
+          db.ref("Screenshot_id").once("value"),
+          db.ref("purchases").once("value")
+        ]);
+  
+        const productMap = productsSnap.val() || {};
+        const screenshotMap = screenshotsSnap.val() || {};
+        const purchases = purchasesSnap.val() || {};
+  
+        const container = document.getElementById("purchaseContainer");
+        container.innerHTML = ""; // clear before loading
+  
+        Object.values(purchases).reverse().forEach(purchase => {
+          const box = document.createElement("div");
+          box.className = "purchase-box";
+  
+          // Build product list
+          const productHTML = (purchase.products || []).map(prod => {
+            const img = productMap[prod.id]?.image || '../products/placeholder.jpg';
+            const imageUrl = img.startsWith('AgA') 
+              ? `https://byfu-production-fe07.up.railway.app/telegram-image/${img}`
+              : (img.startsWith('http') ? img : '../products/placeholder.jpg');
+  
+            allExportRows.push({
+              Customer: purchase.customerName || '',
+              Date: purchase.date || '',
+              Seller: purchase.nameofseller || '',
+              ProductName: prod.name || '',
+              ProductCode: prod.code || '',
+              Price: prod.price || '',
+              Qty: prod.qty || '',
+              Choice: prod.choice || '',
+              FullPayment: purchase.fullPayment ? 'Yes' : 'No',
+              FullSet: purchase.fullSet ? 'Yes' : 'No',
+              MobileBank: purchase.mobileBank ? 'Yes' : 'No'
+            });
+  
+            return `
+              <div class="product-entry">
+                <div class="image-group">
+                  <img src="${imageUrl}" class="product-img" alt="product" />
+                  <div class="details">
+                    <p><strong>Name:</strong> ${prod.name}</p>
+                    <p><strong>Code:</strong> ${prod.code}</p>
+                    <p><strong>Price:</strong> ${prod.price} birr</p>
+                    <p><strong>Qty:</strong> ${prod.qty}</p>
+                    <p><strong>Choice:</strong> ${prod.choice}</p>
+                  </div>
                 </div>
               </div>
+            `;
+          }).join("");
+  
+          // Screenshots
+          const screenshots = (purchase.screenshotIds || []).map(id => {
+            const code = screenshotMap[id];
+            if (!code) return '';
+            const src = `https://byfu-production-fe07.up.railway.app/telegram-image/${code.image}`;
+            return `<img src="${src}" class="screenshot-img" alt="screenshot" />`;
+          }).join("");
+  
+          // Final purchase box
+          box.innerHTML = `
+            <h2>${purchase.customerName || 'Unknown Customer'}</h2>
+            <p><strong>Date:</strong> ${purchase.date || 'N/A'}</p>
+            <p><strong>Seller:</strong> ${purchase.nameofseller || 'N/A'}</p>
+            <p><strong>Full Payment:</strong> ${purchase.fullPayment ? '✅' : '❌'} | 
+               <strong>Full Set:</strong> ${purchase.fullSet ? '✅' : '❌'} | 
+               <strong>Mobile Bank:</strong> ${purchase.mobileBank ? '✅' : '❌'}</p>
+  
+            <div class="section">
+              <h3>🛍️ Products</h3>
+              ${productHTML}
+            </div>
+  
+            <div class="section">
+              <h3>🖼️ Screenshots</h3>
+              <div class="image-group">${screenshots}</div>
             </div>
           `;
-        }).join("");
-
-        const screenshots = (purchase.screenshotIds || []).map(id => {
-          const code = screenshotMap[id];
-          if (!code) return '';
-          const src = `https://byfu-production-fe07.up.railway.app/telegram-image/${code.image}`;
-          return `<img src="${src}" class="screenshot-img" alt="screenshot" />`;
-        }).join("");
-
-        box.innerHTML = `
-          <h2>${purchase.customerName || 'Unknown Customer'}</h2>
-          <p><strong>Date:</strong> ${purchase.date || 'N/A'}</p>
-          <p><strong>Seller:</strong> ${purchase.nameofseller || 'N/A'}</p>
-          <p><strong>Full Payment:</strong> ${purchase.fullPayment ? '✅' : '❌'} | 
-             <strong>Full Set:</strong> ${purchase.fullSet ? '✅' : '❌'} | 
-             <strong>Mobile Bank:</strong> ${purchase.mobileBank ? '✅' : '❌'}</p>
-
-          <div class="section">
-            <h3>🛍️ Products</h3>
-            ${productHTML}
-          </div>
-
-          <div class="section">
-            <h3>🖼️ Screenshots</h3>
-            <div class="image-group">${screenshots}</div>
-          </div>
-        `;
-
-        container.appendChild(box);
-      });
-      hideLoader();
+  
+          container.appendChild(box);
+        });
+  
+        hideLoader();
+      } catch (err) {
+        console.error("Error loading purchases:", err);
+        hideLoader();
+      }
     }
-
+  
+    // Export button
     document.getElementById("exportBtn").addEventListener("click", () => {
+      if (allExportRows.length === 0) {
+        alert("No purchases to export.");
+        return;
+      }
       const ws = XLSX.utils.json_to_sheet(allExportRows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Purchases");
       XLSX.writeFile(wb, "all_purchases.xlsx");
     });
   </script>
+  
 </body>
 </html>
