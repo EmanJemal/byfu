@@ -1323,3 +1323,39 @@ app.post('/totp/verify', async (req, res) => {
     return res.status(403).json({ success: false, message: 'Invalid code' });
   }
 });
+
+
+bot.onText(/\/help/, (msg) => {
+  const chatId = msg.chat.id;
+
+  // ✅ Check if user is allowed
+  if (!allowedUsers.includes(chatId)) {
+    console.log(`❌ Unauthorized user attempted to /help: ${chatId}`);
+    return;
+  }
+
+  const helpText = `
+      📖 *Bot Commands Guide*
+
+      /start - Connect to the bot
+      /store - Add a new product
+      /edit - Edit an existing product
+      /list - View all products
+      /specific - View products by category
+      /byorder - View product codes by category
+      /screenshot - Upload payment screenshot
+      /photo - Test sending an image
+      /cancel - Cancel current operation
+
+      ⚙️ *Extra Features*
+      • Add stock / transfer stock via buttons
+      • Real-time purchase notifications
+      • Automatic stock updates
+
+      💡 Tip: Always use /cancel if you get stuck in a process.
+        `;
+
+  bot.sendMessage(chatId, helpText, {
+    parse_mode: "Markdown"
+  });
+});
