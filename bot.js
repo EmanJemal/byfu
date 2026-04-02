@@ -16,7 +16,7 @@ const adminChats = [
   { id: process.env.ADMIN_2_CHAT_ID, code: '' },
   { id: process.env.ADMIN_3_CHAT_ID, code: '' }
 ];
-const sifan = [
+const tsedi = [
  { id: process.env.ADMIN_3_CHAT_ID, code: '' }//1133990573 si
 ];
 const amana = [
@@ -244,7 +244,7 @@ app.post('/send-code', async (req, res) => {
 
   try {
     let targetList;
-    if (adminName === "Sifan") targetList = sifan;
+    if (adminName === "tsedi") targetList = tsedi;
     else if (adminName === "Amana") targetList = amana;
     else if (adminName === "Arafat") targetList = arafat;
     else return res.status(400).json({ success: false, error: 'Invalid admin selected.' });
