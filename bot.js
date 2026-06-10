@@ -884,10 +884,24 @@ function sendEditMenu(chatId, product) {
           };
   
           if (p.image) {
-            await bot.sendPhoto(chatId, p.image, {
-              caption: text,
-              ...opts
-            });
+            try {
+              console.log("Product:", p.name);
+              console.log("Image:", p.image);
+
+              await bot.sendPhoto(chatId, p.image, {
+                caption: text,
+                ...opts
+              });
+            } catch (err) {
+              console.error("BAD PRODUCT:", p.name);
+              console.error("BAD IMAGE:", p.image);
+              console.error(err.message);
+
+              await bot.sendMessage(
+                chatId,
+                `❌ Bad image for product: ${p.name}`
+              );
+            }
           } else {
             await bot.sendMessage(chatId, text, opts);
           }
