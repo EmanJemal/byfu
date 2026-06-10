@@ -315,6 +315,8 @@ app.post('/verify-code', async (req, res) => {
 app.get('/telegram-image/:fileId', async (req, res) => {
   const fileId = req.params.fileId;
 
+    console.log('Requested fileId:', fileId);
+    
   try {
     const file = await bot.getFile(fileId);
     if (!file || !file.file_path) {
