@@ -315,24 +315,25 @@ app.post('/verify-code', async (req, res) => {
 app.get('/telegram-image/:fileId', async (req, res) => {
   const fileId = req.params.fileId;
 
-    console.log('Requested fileId:', fileId);
-    
+  console.log("🔍 Requested fileId:", fileId);
+
   try {
     const file = await bot.getFile(fileId);
-    if (!file || !file.file_path) {
-      console.error("⚠️ No file path received from Telegram");
-      return res.status(404).send('Image not found (no file_path)');
-    }
 
-    const fileUrl = `https://api.telegram.org/file/bot${TOKEN}/${file.file_path}`;
+    console.log("✅ Telegram returned:", file);
+
+    const fileUrl =
+      `https://api.telegram.org/file/bot${TOKEN}/${file.file_path}`;
+
     return res.redirect(fileUrl);
 
   } catch (err) {
-    console.error("❌ Failed to get Telegram file:", err);
-    return res.status(404).send('Image not found');
+    console.error("❌ BAD FILE ID:", fileId);
+    console.error(err.response?.body || err.message);
+
+    return res.status(404).send("Image not found");
   }
 });
-
 
 // ─── Start Server ──────────────────────────────────────────────
 app.listen(PORT, () => {
