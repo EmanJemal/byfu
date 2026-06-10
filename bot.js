@@ -756,8 +756,16 @@ function sendEditMenu(chatId, product) {
       }
   
     } catch (err) {
-      console.error(err);
-      bot.sendMessage(chatId, '❌ Failed to load product list.');
+        console.error(err);
+        console.error("LIST ERROR:", err);
+
+        bot.sendMessage(
+
+          chatId,
+
+          `❌ Failed to load product list.\n\n${err.message}`
+
+        );
     }
   });
   
