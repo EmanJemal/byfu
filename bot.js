@@ -1324,7 +1324,25 @@ if (step === 'awaiting_phoenix_suq' && text) {
   return;
 }
     }
-  
+const phoenixSession = phoenixFixSessions[chatId];
+
+if (phoenixSession && msg.text && !isNaN(msg.text)) {
+  const amount = parseInt(msg.text);
+
+  const currentItem = phoenixSession.list[phoenixSession.index];
+  const ref = db.ref(`products/${currentItem.key}`);
+
+  await ref.update({
+    amount_phoenix_suq: amount
+  });
+
+  phoenixSession.index++;
+
+  await bot.sendMessage(chatId, `✅ Updated to ${amount}`);
+
+  return sendPhoenixQuestion(chatId);
+}
+
   });
   
   
@@ -1424,7 +1442,10 @@ bot.onText(/\/help/, (msg) => {
     parse_mode: "Markdown"
   });
 });
+
+
 const phoenixFixSessions = {};
+
 bot.onText(/\/fix_phoenix/, async (msg) => {
   const chatId = msg.chat.id;
 
@@ -1438,8 +1459,9 @@ bot.onText(/\/fix_phoenix/, async (msg) => {
   for (const key in products) {
     const p = products[key];
 
-    // missing or invalid phoenix amount
-    if (p.amount_phoenix_suq === undefined || p.amount_phoenix_suq === null || p.amount_phoenix_suq === "") {
+    if (p.amount_phoenix_suq === undefined ||
+        p.amount_phoenix_suq === null ||
+        p.amount_phoenix_suq === "") {
       list.push({ key, product: p });
     }
   }
@@ -1455,6 +1477,7 @@ bot.onText(/\/fix_phoenix/, async (msg) => {
 
   sendPhoenixQuestion(chatId);
 });
+
 function sendPhoenixQuestion(chatId) {
   const session = phoenixFixSessions[chatId];
 
