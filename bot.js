@@ -1020,6 +1020,38 @@ function sendEditMenu(chatId, product) {
   bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
   
+    const phoenixSession = phoenixFillSessions[chatId];
+
+if (phoenixSession) {
+  if (!msg.text || isNaN(msg.text)) {
+    return bot.sendMessage(chatId, "❌ Please enter a valid number.");
+  }
+
+  const amount = parseInt(msg.text);
+  const current = phoenixSession.list[phoenixSession.index];
+
+  // update firebase
+  await db.ref(`products/${current.key}`).update({
+    amount_phoenix_suq: amount
+  });
+
+  phoenixSession.index++;
+
+  // next product
+  if (phoenixSession.index >= phoenixSession.list.length) {
+    delete phoenixFillSessions[chatId];
+    return bot.sendMessage(chatId, "🎉 Done! All Phoenix stock updated.");
+  }
+
+  const next = phoenixSession.list[phoenixSession.index];
+
+  return bot.sendMessage(
+    chatId,
+    `✅ Updated ${current.name}\n\n📦 Product ${phoenixSession.index + 1}/${phoenixSession.list.length}\n\n🛋️ ${next.name}\n🔢 Code: ${next.code}\n\n🏪 Enter Phoenix stock amount:`
+  );
+}
+
+    
     // ✅ Check if user is allowed
     if (!allowedUsers.includes(chatId)) {
       console.log(`❌ Unauthorized user attempted to use bot: ${chatId}`);
@@ -1064,6 +1096,7 @@ function sendEditMenu(chatId, product) {
         }
       }
   
+      
       return; // 🔒 Block other flows
     }
   
@@ -1423,4 +1456,46 @@ bot.onText(/\/help/, (msg) => {
   bot.sendMessage(chatId, helpText, {
     parse_mode: "Markdown"
   });
+});
+
+
+const phoenixFillSessions = {};
+
+bot.onText(/\/fill_phoenix_stock/, async (msg) => {
+  const chatId = msg.chat.id;
+
+  if (!allowedUsers.includes(chatId)) return;
+
+  const snapshot = await db.ref('products').once('value');
+  const products = snapshot.val();
+
+  if (!products) {
+    return bot.sendMessage(chatId, "📦 No products found.");
+  }
+
+  // Filter missing phoenix stock
+  const list = Object.entries(products)
+    .filter(([_, p]) =>
+      p.amount_phoenix_suq === undefined ||
+      p.amount_phoenix_suq === null ||
+      p.amount_phoenix_suq === "" ||
+      isNaN(p.amount_phoenix_suq)
+    )
+    .map(([key, p]) => ({ key, ...p }));
+
+  if (list.length === 0) {
+    return bot.sendMessage(chatId, "✅ All products already have Phoenix stock.");
+  }
+
+  phoenixFillSessions[chatId] = {
+    list,
+    index: 0
+  };
+
+  const current = list[0];
+
+  bot.sendMessage(
+    chatId,
+    `📦 Product 1/${list.length}\n\n🛋️ ${current.name}\n🔢 Code: ${current.code}\n\n🏪 Enter Phoenix stock amount:`
+  );
 });
