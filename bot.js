@@ -1494,8 +1494,21 @@ bot.onText(/\/fill_phoenix_stock/, async (msg) => {
 
   const current = list[0];
 
-  bot.sendMessage(
-    chatId,
-    `📦 Product 1/${list.length}\n\n🛋️ ${current.name}\n🔢 Code: ${current.code}\n\n🏪 Enter Phoenix stock amount:`
-  );
+  if (first.image) {
+  bot.sendPhoto(chatId, first.image, {
+    caption: `📦 Product 1/${missing.length}
+
+🛋️ ${first.name}
+🔢 Code: ${first.code}
+
+🏪 Enter Phoenix stock amount:`
+  });
+} else {
+  bot.sendMessage(chatId, `📦 Product 1/${missing.length}
+
+🛋️ ${first.name}
+🔢 Code: ${first.code}
+
+🏪 Enter Phoenix stock amount:`);
+}
 });
