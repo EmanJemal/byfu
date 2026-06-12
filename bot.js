@@ -204,11 +204,13 @@ db.ref('products').on('child_changed', async (snapshot) => {
 
     const storeAmount = parseInt(product.amount_store) || 0;
     const suqAmount = parseInt(product.amount_suq) || 0;
+    const phoenixAmount = parseInt(product.amount_phoenix_suq) || 0;
 
     let caption = `📦 *✅ እቃ ብዛት ተስተካክሏል*\n`;
     caption += `የእቃ ስም: *${product.name}*\n`;
     caption += `🏬 Store: *${storeAmount}*\n`;
     caption += `🏪 Suq: *${suqAmount}*\n`;
+    caption += `🏪 Phoenix Suq: *${phoenixAmount}*\n`;
     caption += `📅 ${new Date().toLocaleString()}`;
 
     const photo = product.image?.startsWith('AgA') ? product.image : null;
@@ -482,8 +484,9 @@ function sendEditMenu(chatId, product) {
   4) የሚሸጥበት ዋጋ: ${product.selling || 'N/A'}
   5) Store ያለ ፈሬ: ${product.amount_store || 'N/A'}
   6) Suq ያለ ፈሬ: ${product.amount_suq || 'N/A'}
-  7) 🖼️ Image
-  8) ✅ Finish Editing
+  7) Phoenix Suq ያለ ፈሬ: ${product.amount_phoenix_suq || 'N/A'}
+  8) 🖼️ Image
+  9) ✅ Finish Editing
     `.trim();
   
     bot.sendMessage(chatId, menu);
@@ -527,7 +530,7 @@ function sendEditMenu(chatId, product) {
   
       bot.answerCallbackQuery(callbackQuery.id);
       sendEditMenu(chatId, foundProduct);
-      return bot.sendPhoto(chatId, foundProduct.image, { caption: `7) 🖼️ Current Image` });
+      return bot.sendPhoto(chatId, foundProduct.image, { caption: `8) 🖼️ Current Image` });
     }
   
     // ✅ Admin Add Product Button
@@ -585,6 +588,9 @@ function sendEditMenu(chatId, product) {
             [
               { text: '🏪 Suq', callback_data: 'add_to_suq' },
               { text: '📦 Store', callback_data: 'add_to_store' },
+              { text: '🏪 Phoenix Suq', callback_data: 'add_to_phoenix_suq' }
+            ],
+            [
               { text: '🔁 Transfer', callback_data: 'transfer_stock' }
             ]
           ]
@@ -593,7 +599,6 @@ function sendEditMenu(chatId, product) {
     }
   
 
-    
     // ✅ Handle Suq or Store choice
     if (
       data === 'add_to_suq' ||
@@ -606,15 +611,15 @@ function sendEditMenu(chatId, product) {
     
       bot.answerCallbackQuery(callbackQuery.id);
     
-      if (data.startsWith('add_to_')) {
-        session.location = data === 'add_to_suq' ? 'suq' : 'store';
-        session.step = 'awaiting_amount';
-    
-        return bot.sendMessage(
-          chatId,
-          `✍️ How many items were added to ${session.location === 'suq' ? '🏪 Suq' : '📦 Store'}?`
-        );
-      }
+        if (data === 'add_to_suq') {
+          session.location = 'suq';
+        }
+        else if (data === 'add_to_store') {
+          session.location = 'store';
+        }
+        else if (data === 'add_to_phoenix_suq') {
+          session.location = 'phoenix_suq';
+        }
     
       if (data.startsWith('transfer_')) {
         session.transfer = {
@@ -869,8 +874,9 @@ function sendEditMenu(chatId, product) {
   📦 Code: <code>${p.code}</code>
   💰 Cost: ${p.cost || 'N/A'}
   💵 Selling: ${p.selling || 'N/A'}
-  🏢 Store: ${p.amount_store || 0}
-  🛍️ Suq: ${p.amount_suq || 0}
+🏢 Store: ${p.amount_store || 0}
+🛍️ Suq: ${p.amount_suq || 0}
+🏪 Phoenix Suq: ${p.amount_phoenix_suq || 0}
           `.trim();
   
           const opts = {
@@ -1066,7 +1072,23 @@ function sendEditMenu(chatId, product) {
     if (addSession && msg.text && !isNaN(msg.text)) {
       console.log('➕ Add Product flow');
       const amountToAdd = parseInt(msg.text);
-      const locationField = addSession.location === 'suq' ? 'amount_suq' : 'amount_store';
+
+      let location;
+
+      switch (p.choice?.toLowerCase()) {
+        case 'suq':
+          location = 'amount_suq';
+          break;
+
+        case 'phoenix suq':
+        case 'phoenix_suq':
+          location = 'amount_phoenix_suq';
+          break;
+
+        default:
+          location = 'amount_store';
+      };
+
       const current = parseInt(addSession.data[locationField] || '0');
       const newAmount = current + amountToAdd;
   
@@ -1097,7 +1119,7 @@ function sendEditMenu(chatId, product) {
         editSession.data[field] = value;
         editSession.step = 'menu';
         sendEditMenu(chatId, editSession.data);
-        bot.sendPhoto(chatId, editSession.data.image, { caption: `7) 🖼️ Current Image` });
+        bot.sendPhoto(chatId, editSession.data.image, { caption: `8) 🖼️ Current Image` });
       };
   
       if (editSession.step === 'awaiting_code' && msg.text) {
@@ -1123,7 +1145,7 @@ function sendEditMenu(chatId, product) {
         editSession.step = 'menu';
   
         sendEditMenu(chatId, editSession.data);
-        return bot.sendPhoto(chatId, editSession.data.image, { caption: `7) 🖼️ Current Image` });
+        return bot.sendPhoto(chatId, editSession.data.image, { caption: `8) 🖼️ Current Image` });
       }
   
       if (editSession.step === 'menu' && msg.text) {
@@ -1134,9 +1156,9 @@ function sendEditMenu(chatId, product) {
           case '4': editSession.step = 'edit_selling'; return bot.sendMessage(chatId, `✏️ Enter new selling price:`);
           case '5': editSession.step = 'edit_store'; return bot.sendMessage(chatId, `✏️ Enter new store amount:`);
           case '6': editSession.step = 'edit_suq'; return bot.sendMessage(chatId, `✏️ Enter new suq amount:`);
-          case '7': editSession.step = 'edit_image'; return bot.sendMessage(chatId, `📸 Send new photo:`);
+          case '8': editSession.step = 'edit_image'; return bot.sendMessage(chatId, `📸 Send new photo:`);
   
-          case '8':
+          case '9':
             await db.ref('products/' + editSession.key).update({
               ...editSession.data,
               updatedAt: Date.now()
