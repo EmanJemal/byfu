@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>User Page</title>
   <link rel="stylesheet" href="../common/header.css">
-  <link rel="stylesheet" href="product-list.html" />
+  <link rel="stylesheet" href="sales-detail.css" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins&display=swap" rel="stylesheet" />
   <script src="https://kit.fontawesome.com/a9dbad3c27.js" crossorigin="anonymous"></script>
   <script src="../common/admincommon.js"></script>
@@ -24,10 +24,69 @@
             style="width: 300px; height: 300px; border: none;"></iframe>
   </div>-->
 
-  <div class="header-sale">
-    <div class="sifan"></div>
-    <div class="samhar"></div>
+<div class="dashboard">
+  <div class="card">
+    <h3>This Month Sales</h3>
+    <p id="monthSales">0</p>
   </div>
+
+  <div class="card">
+    <h3>Sifan Sales</h3>
+    <p id="sifanSales">0</p>
+  </div>
+
+  <div class="card">
+    <h3>Total Products Sold</h3>
+    <p id="totalSold">0</p>
+  </div>
+</div>
+
+<h2 style="margin:20px;">All Purchases</h2>
+
+<input
+  type="text"
+  id="searchInput"
+  placeholder="Search sales (product, location, date...)"
+  style="
+    width: 60%;
+    margin: 20px;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 14px;
+  "
+/>
+
+<button
+  id="exportBtn"
+  style="
+    margin: 10px 20px;
+    padding: 10px 15px;
+    background: #16a34a;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    width: 20%;
+  "
+>
+  Export Filtered to Excel
+</button>
+
+<table id="salesTable" border="1" style="width:100%; border-collapse:collapse; margin:20px;">
+  <thead>
+    <tr>
+      <th onclick="sortTable(0)" style="cursor:pointer;">Date ⬍</th>
+      <th onclick="sortTable(1)" style="cursor:pointer;">Location ⬍</th>
+      <th onclick="sortTable(2)" style="cursor:pointer;">Product ⬍</th>
+      <th onclick="sortTable(3)" style="cursor:pointer;">Qty ⬍</th>
+      <th onclick="sortTable(4)" style="cursor:pointer;">Price ⬍</th>
+      <th onclick="sortTable(5)" style="cursor:pointer;">Total ⬍</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
   
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
@@ -50,6 +109,176 @@
 
       firebase.initializeApp(firebaseConfig);
       const db = firebase.database();
+
+
+      function loadDashboard() {
+        const now = new Date();
+        const currentMonth = now.getMonth();
+        const currentYear = now.getFullYear();
+
+        firebase.auth().onAuthStateChanged(user => {
+        if (!user) return;
+
+        db.ref("purchases").once("value").then(snapshot => {
+          const data = snapshot.val();
+          console.log(data);
+        });
+});
+
+db.ref("purchases").once("value").then(snapshot => {
+  const data = snapshot.val();
+
+  let monthSales = 0;
+  let sifanSales = 0;
+  let totalSold = 0;
+
+  if (data) {
+    Object.values(data).forEach(purchase => {
+      const date = new Date(purchase.date);
+
+      (purchase.products || []).forEach(p => {
+        const price = Number(p.price || 0);
+        const qty = Number(p.qty || 1);
+
+        totalSold += qty;
+
+        const total = price * qty;
+
+        if (date.getMonth() === currentMonth && date.getFullYear() === currentYear) {
+          monthSales += total;
+        }
+
+        if ((purchase.location || "").toLowerCase().includes("sifan")) {
+          sifanSales += total;
+        }
+      });
+    });
+  }
+
+  document.getElementById("monthSales").textContent = monthSales.toLocaleString() + " Birr";
+  document.getElementById("sifanSales").textContent = sifanSales.toLocaleString() + " Birr";
+  document.getElementById("totalSold").textContent = totalSold.toLocaleString();
+
+  // 👉 ADD THIS LINE
+  renderTable(data);
+});
+
+loadDashboard();
+
+
+function renderTable(data) {
+  const tbody = document.querySelector("#salesTable tbody");
+  tbody.innerHTML = "";
+
+  if (!data) return;
+
+  Object.values(data).forEach(purchase => {
+    const date = new Date(purchase.date).toLocaleDateString();
+    const location = purchase.location || "";
+
+    (purchase.products || []).forEach(p => {
+      const qty = Number(p.qty || 1);
+      const price = Number(p.price || 0);
+      const total = qty * price;
+
+      const row = `
+        <tr>
+          <td>${date}</td>
+          <td>${location}</td>
+          <td>${p.name || "Unknown"}</td>
+          <td>${qty}</td>
+          <td>${price}</td>
+          <td>${total}</td>
+        </tr>
+      `;
+
+      tbody.innerHTML += row;
+    });
+  });
+}}
+document.getElementById("searchInput").addEventListener("input", function () {
+  const filter = this.value.toLowerCase();
+  const rows = document.querySelectorAll("#salesTable tbody tr");
+
+  rows.forEach(row => {
+    const text = row.textContent.toLowerCase();
+
+    if (text.includes(filter)) {
+      row.style.display = "";
+    } else {
+      row.style.display = "none";
+    }
+  });
+});
+
+document.getElementById("exportBtn").addEventListener("click", function () {
+  const rows = document.querySelectorAll("#salesTable tbody tr");
+
+  let exportData = [];
+
+  rows.forEach(row => {
+    // skip hidden rows (filtered out by search)
+    if (row.style.display === "none") return;
+
+    const cells = row.querySelectorAll("td");
+
+    exportData.push({
+      Date: cells[0]?.innerText,
+      Location: cells[1]?.innerText,
+      Product: cells[2]?.innerText,
+      Qty: cells[3]?.innerText,
+      Price: cells[4]?.innerText,
+      Total: cells[5]?.innerText,
+    });
+  });
+
+  if (exportData.length === 0) {
+    alert("No data to export");
+    return;
+  }
+
+  const worksheet = XLSX.utils.json_to_sheet(exportData);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Sales");
+
+  XLSX.writeFile(workbook, "filtered-sales.xlsx");
+});
+
+let sortDirection = {}; // remembers asc/desc per column
+
+function sortTable(columnIndex) {
+  const tbody = document.querySelector("#salesTable tbody");
+  const rows = Array.from(tbody.querySelectorAll("tr"));
+
+  // toggle direction
+  sortDirection[columnIndex] = !sortDirection[columnIndex];
+  const direction = sortDirection[columnIndex] ? 1 : -1;
+
+  const isNumericColumn = (columnIndex === 3 || columnIndex === 4 || columnIndex === 5);
+
+  rows.sort((a, b) => {
+    let aText = a.children[columnIndex].innerText.trim();
+    let bText = b.children[columnIndex].innerText.trim();
+
+    if (isNumericColumn) {
+      aText = parseFloat(aText.replace(/[^0-9.-]/g, "")) || 0;
+      bText = parseFloat(bText.replace(/[^0-9.-]/g, "")) || 0;
+    }
+
+    // Date sorting
+    if (columnIndex === 0) {
+      aText = new Date(aText);
+      bText = new Date(bText);
+    }
+
+    if (aText > bText) return direction;
+    if (aText < bText) return -direction;
+    return 0;
+  });
+
+  // re-append sorted rows
+  rows.forEach(row => tbody.appendChild(row));
+}
     </script>
 </body>
 </html>

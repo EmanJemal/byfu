@@ -250,13 +250,11 @@ margin: 20px;
           document.querySelector(".products").style.visibility = "visible";
           document.querySelector(".products").style.opacity = "1";
         }
-
-        document.getElementById("exportBtn").addEventListener("click", () => {
+document.getElementById("exportBtn").addEventListener("click", () => {
   const exportData = [];
 
-  const productElements = document.querySelectorAll(".product");
-
-  productElements.forEach(div => {
+  document.querySelectorAll(".product").forEach(div => {
+    const image = div.querySelector("img")?.src || "";
     const name = div.querySelector("h1")?.textContent || '';
     const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
     const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
@@ -264,22 +262,55 @@ margin: 20px;
     const cost = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
     const selling = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
 
-    exportData.push({
-      Name: name,
-      Code: code,
-      Store: store,
-      Suq: suq,
-      "Cost Price": cost,
-      "Selling Price": selling
-    });
+    exportData.push([
+      image,      // image URL
+      name,
+      code,
+      store,
+      suq,
+      cost,
+      selling
+    ]);
   });
 
-  const ws = XLSX.utils.json_to_sheet(exportData);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Products");
-  XLSX.writeFile(wb, "products_list.xlsx");
-});
 
+  const sheetData = [
+    ["BYD FURNITURE INVENTORY REPORT"],
+    [`Generated: ${new Date().toLocaleString()}`],
+    [],
+    ["Image", "Product Name", "Code", "Store", "Suq", "Cost Price", "Selling Price"],
+    ...exportData
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+
+  // Merge title row
+  ws["!merges"] = [
+    {
+      s: { r: 0, c: 0 },
+      e: { r: 0, c: 6 }
+    }
+  ];
+
+  // Column widths
+  ws["!cols"] = [
+    { wch: 40 }, // image url
+    { wch: 35 }, // product
+    { wch: 15 }, // code
+    { wch: 12 }, // store
+    { wch: 12 }, // suq
+    { wch: 15 }, // cost
+    { wch: 15 }  // selling
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, "Inventory");
+
+  XLSX.writeFile(
+    wb,
+    `BYD_Inventory_${new Date().toISOString().split("T")[0]}.xlsx`
+  );
+});
 
 document.getElementById("exportBtng").addEventListener("click", () => {
   const workbook = XLSX.utils.book_new();
