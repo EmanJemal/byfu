@@ -1467,13 +1467,8 @@ bot.onText(/\/fill_phoenix_stock/, async (msg) => {
   if (!allowedUsers.includes(chatId)) return;
 
   const snapshot = await db.ref('products').once('value');
-  const products = snapshot.val();
+  const products = snapshot.val() || {};
 
-  if (!products) {
-    return bot.sendMessage(chatId, "📦 No products found.");
-  }
-
-  // Filter missing phoenix stock
   const list = Object.entries(products)
     .filter(([_, p]) =>
       p.amount_phoenix_suq === undefined ||
@@ -1481,10 +1476,16 @@ bot.onText(/\/fill_phoenix_stock/, async (msg) => {
       p.amount_phoenix_suq === "" ||
       isNaN(p.amount_phoenix_suq)
     )
-    .map(([key, p]) => ({ key, ...p }));
+    .map(([key, p]) => ({
+      key,
+      ...p
+    }));
 
   if (list.length === 0) {
-    return bot.sendMessage(chatId, "✅ All products already have Phoenix stock.");
+    return bot.sendMessage(
+      chatId,
+      "✅ All products already have Phoenix stock."
+    );
   }
 
   phoenixFillSessions[chatId] = {
@@ -1494,21 +1495,33 @@ bot.onText(/\/fill_phoenix_stock/, async (msg) => {
 
   const current = list[0];
 
-  if (first.image) {
-  bot.sendPhoto(chatId, first.image, {
-    caption: `📦 Product 1/${missing.length}
+  const caption = `📦 Product 1/${list.length}
 
-🛋️ ${first.name}
-🔢 Code: ${first.code}
+🛋️ ${current.name}
+🔢 Code: ${current.code}
 
-🏪 Enter Phoenix stock amount:`
-  });
-} else {
-  bot.sendMessage(chatId, `📦 Product 1/${missing.length}
+🏪 Enter Phoenix stock amount:`;
 
-🛋️ ${first.name}
-🔢 Code: ${first.code}
+  try {
+    if (
+      current.image &&
+      typeof current.image === "string" &&
+      current.image.startsWith("AgA")
+    ) {
+      await bot.sendPhoto(chatId, current.image, {
+        caption
+      });
+    } else {
+      await bot.sendMessage(chatId, caption);
+    }
+  } catch (err) {
+    console.error("PHOTO ERROR:", err);
 
-🏪 Enter Phoenix stock amount:`);
-}
+    await bot.sendMessage(
+      chatId,
+      `${caption}
+
+⚠️ Image could not be loaded`
+    );
+  }
 });
