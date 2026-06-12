@@ -132,9 +132,15 @@ auth.onAuthStateChanged((user) => {
                 <h2>Store</h2>
                 <h2>${product.amount_store || 0} Pcs</h2>
               </div>
+
               <div class="choice suq" data-choice="suq" data-id="${key}">
                 <h2>Suq</h2>
                 <h2>${product.amount_suq || 0} Pcs</h2>
+              </div>
+
+              <div class="choice phoenix-suq" data-choice="phoenix_suq" data-id="${key}">
+                <h2>Phoenix</h2>
+                <h2>${product.amount_phoenix_suq || 0} Pcs</h2>
               </div>
             </div>
           `;

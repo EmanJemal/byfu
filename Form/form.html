@@ -354,13 +354,31 @@ auth.onAuthStateChanged((user) => {
             const productsData = productsSnap.val();
             const productKey = Object.keys(productsData || {}).find(key => productsData[key].code === code);
 
-            if (productKey) {
-              const product = productsData[productKey];
-              const field = choice === 'suq' ? 'amount_suq' : 'amount_store';
-              const currentQty = parseInt(product[field] || 0);
-              const newQty = Math.max(0, currentQty - parseInt(qty));
-              await db.ref(`products/${productKey}`).update({ [field]: newQty });
-            }
+if (productKey) {
+  const product = productsData[productKey];
+
+  let field;
+
+  switch (choice) {
+    case 'suq':
+      field = 'amount_suq';
+      break;
+
+    case 'phoenix_suq':
+      field = 'amount_phoenix_suq';
+      break;
+
+    default:
+      field = 'amount_store';
+  }
+
+  const currentQty = parseInt(product[field] || 0);
+  const newQty = Math.max(0, currentQty - parseInt(qty));
+
+  await db.ref(`products/${productKey}`).update({
+    [field]: newQty
+  });
+}
           }
 
           alert('✅ Purchase recorded and inventory updated!');
@@ -371,10 +389,10 @@ auth.onAuthStateChanged((user) => {
           preview.innerHTML = "";
           updateTotal();
         })
-        .catch(err => {
-          console.error("Error saving purchase:", err);
-          alert('❌ Failed to save purchase. Try again.');
-        });
+      .catch(err => {
+  console.error("FULL ERROR:", err);
+  alert(err.message || JSON.stringify(err));
+});
     });
 
    

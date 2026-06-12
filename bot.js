@@ -1424,3 +1424,68 @@ bot.onText(/\/help/, (msg) => {
     parse_mode: "Markdown"
   });
 });
+const phoenixFixSessions = {};
+bot.onText(/\/fix_phoenix/, async (msg) => {
+  const chatId = msg.chat.id;
+
+  if (!allowedUsers.includes(chatId)) return;
+
+  const snapshot = await db.ref('products').once('value');
+  const products = snapshot.val();
+
+  const list = [];
+
+  for (const key in products) {
+    const p = products[key];
+
+    // missing or invalid phoenix amount
+    if (p.amount_phoenix_suq === undefined || p.amount_phoenix_suq === null || p.amount_phoenix_suq === "") {
+      list.push({ key, product: p });
+    }
+  }
+
+  if (list.length === 0) {
+    return bot.sendMessage(chatId, "✅ No products missing Phoenix Suq amount.");
+  }
+
+  phoenixFixSessions[chatId] = {
+    list,
+    index: 0
+  };
+
+  sendPhoenixQuestion(chatId);
+});
+function sendPhoenixQuestion(chatId) {
+  const session = phoenixFixSessions[chatId];
+
+  if (!session || session.index >= session.list.length) {
+    delete phoenixFixSessions[chatId];
+    return bot.sendMessage(chatId, "🎉 Done! All products updated.");
+  }
+
+  const item = session.list[session.index];
+  const p = item.product;
+
+  bot.sendMessage(
+    chatId,
+    `🏪 Phoenix Suq Fix\n\n📝 Product: ${p.name}\n🔢 Code: ${p.code}\n\nEnter Phoenix Suq amount:`
+  );
+}
+const phoenixSession = phoenixFixSessions[chatId];
+
+if (phoenixSession && msg.text && !isNaN(msg.text)) {
+  const amount = parseInt(msg.text);
+  const currentItem = phoenixSession.list[phoenixSession.index];
+
+  const ref = db.ref(`products/${currentItem.key}`);
+
+  await ref.update({
+    amount_phoenix_suq: amount
+  });
+
+  phoenixSession.index++;
+
+  await bot.sendMessage(chatId, `✅ Updated to ${amount}`);
+
+  return sendPhoenixQuestion(chatId);
+}
