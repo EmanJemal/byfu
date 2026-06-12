@@ -1262,49 +1262,67 @@ function sendEditMenu(chatId, product) {
         userSession.step = 'awaiting_store';
         return bot.sendMessage(chatId, '📦 Enter store amount or Skip:');
       }
-  
-      if (step === 'awaiting_store' && text) {
-        userSession.data.amount_store = text.toLowerCase() === 'skip' ? null : text;
-        userSession.step = 'awaiting_suq';
-        return bot.sendMessage(chatId, '🏪 Enter suq amount or Skip:');
-      }
-  
-      if (step === 'awaiting_suq' && text) {
-        userSession.data.amount_suq = text.toLowerCase() === 'skip' ? null : text;
-  
-        const newRef = db.ref('products').push();
-        await newRef.set({
-          ...userSession.data,
-          createdBy: chatId,
-          createdAt: Date.now()
-        });
-  
-        const adminMsg = `
-  🆕 አዲስ እቃ ተመዝግቧል:
-  
-  📝 ስም: ${userSession.data.name}
-  🔢 Code: ${userSession.data.code}
-  💰 Cost: ${userSession.data.cost || 'N/A'}
-  💵 Selling: ${userSession.data.selling || 'N/A'}
-  📦 Store: ${userSession.data.amount_store || 'N/A'}
-  🏪 Suq: ${userSession.data.amount_suq || 'N/A'}
-  👤 From: @${msg.from.username || msg.from.first_name}
-        `.trim();
-  
-        await bot.sendPhoto(process.env.ADMIN_CHAT_ID, userSession.data.image, {
-          caption: adminMsg,
-          reply_markup: {
-            inline_keyboard: [[
-              { text: '✏️ Edit Product', callback_data: `admin_edit_${userSession.data.code}` },
-              { text: '🗑️ Add Product', callback_data: `admin_add_product_${userSession.data.code}` }
-            ]]
-          }
-        });
-  
-        bot.sendMessage(chatId, '✅ Product added and sent to admin.');
-        delete userStates[chatId];
-        return;
-      }
+  if (step === 'awaiting_store' && text) {
+  userSession.data.amount_store =
+    text.toLowerCase() === 'skip' ? null : text;
+
+  userSession.step = 'awaiting_suq';
+  return bot.sendMessage(chatId, '🏪 Enter Suq amount or Skip:');
+}
+
+if (step === 'awaiting_suq' && text) {
+  userSession.data.amount_suq =
+    text.toLowerCase() === 'skip' ? null : text;
+
+  userSession.step = 'awaiting_phoenix_suq';
+  return bot.sendMessage(chatId, '🏪 Enter Phoenix Suq amount or Skip:');
+}
+
+if (step === 'awaiting_phoenix_suq' && text) {
+  userSession.data.amount_phoenix_suq =
+    text.toLowerCase() === 'skip' ? null : text;
+
+  const newRef = db.ref('products').push();
+
+  await newRef.set({
+    ...userSession.data,
+    createdBy: chatId,
+    createdAt: Date.now()
+  });
+
+  const adminMsg = `
+🆕 አዲስ እቃ ተመዝግቧል:
+
+📝 ስም: ${userSession.data.name}
+🔢 Code: ${userSession.data.code}
+💰 Cost: ${userSession.data.cost || 'N/A'}
+💵 Selling: ${userSession.data.selling || 'N/A'}
+📦 Store: ${userSession.data.amount_store || 'N/A'}
+🏪 Suq: ${userSession.data.amount_suq || 'N/A'}
+🏪 Phoenix Suq: ${userSession.data.amount_phoenix_suq || 'N/A'}
+👤 From: @${msg.from.username || msg.from.first_name}
+  `.trim();
+
+  await bot.sendPhoto(process.env.ADMIN_CHAT_ID, userSession.data.image, {
+    caption: adminMsg,
+    reply_markup: {
+      inline_keyboard: [[
+        {
+          text: '✏️ Edit Product',
+          callback_data: `admin_edit_${userSession.data.code}`
+        },
+        {
+          text: '🗑️ Add Product',
+          callback_data: `admin_add_product_${userSession.data.code}`
+        }
+      ]]
+    }
+  });
+
+  bot.sendMessage(chatId, '✅ Product added and sent to admin.');
+  delete userStates[chatId];
+  return;
+}
     }
   
   });
