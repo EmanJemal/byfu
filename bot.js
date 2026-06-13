@@ -1020,9 +1020,10 @@ function sendEditMenu(chatId, product) {
   bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
   
-    const phoenixSession = phoenixFillSessions[chatId];
+const phoenixSession = phoenixFillSessions[chatId];
 
 if (phoenixSession) {
+
   if (!msg.text || isNaN(msg.text)) {
     return bot.sendMessage(chatId, "❌ Please enter a valid number.");
   }
@@ -1030,14 +1031,12 @@ if (phoenixSession) {
   const amount = parseInt(msg.text);
   const current = phoenixSession.list[phoenixSession.index];
 
-  // update firebase
   await db.ref(`products/${current.key}`).update({
     amount_phoenix_suq: amount
   });
 
   phoenixSession.index++;
 
-  // next product
   if (phoenixSession.index >= phoenixSession.list.length) {
     delete phoenixFillSessions[chatId];
     return bot.sendMessage(chatId, "🎉 Done! All Phoenix stock updated.");
@@ -1045,61 +1044,116 @@ if (phoenixSession) {
 
   const next = phoenixSession.list[phoenixSession.index];
 
-  return bot.sendMessage(
-    chatId,
-    `✅ Updated ${current.name}\n\n📦 Product ${phoenixSession.index + 1}/${phoenixSession.list.length}\n\n🛋️ ${next.name}\n🔢 Code: ${next.code}\n\n🏪 Enter Phoenix stock amount:`
-  );
+  const caption = `✅ Updated ${current.name}
+
+📦 Product ${phoenixSession.index + 1}/${phoenixSession.list.length}
+
+🛋️ ${next.name}
+🔢 Code: ${next.code}
+
+🏪 Enter Phoenix stock amount:`;
+
+  try {
+
+    if (
+      next.image &&
+      typeof next.image === "string" &&
+      next.image.startsWith("AgA")
+    ) {
+
+      await bot.sendPhoto(chatId, next.image, {
+        caption
+      });
+
+    } else {
+
+      await bot.sendMessage(chatId, caption);
+
+    }
+
+  } catch (err) {
+
+    console.error("NEXT PRODUCT PHOTO ERROR:", err);
+
+    await bot.sendMessage(
+      chatId,
+      `${caption}
+
+⚠️ Image could not be loaded`
+    );
+
+  }
+
+  return;
 }
 
-    
-    // ✅ Check if user is allowed
-    if (!allowedUsers.includes(chatId)) {
-      console.log(`❌ Unauthorized user attempted to use bot: ${chatId}`);
-      return;
+// ✅ Check if user is allowed
+if (!allowedUsers.includes(chatId)) {
+  console.log(`❌ Unauthorized user attempted to use bot: ${chatId}`);
+  return;
+}
+
+// ───── 📸 Screenshot Upload Flow ─────────────────────
+const screenshotSession = screenshotSessions[chatId];
+
+if (screenshotSession) {
+  console.log('📸 Screenshot flow');
+
+  if (screenshotSession.step === 'awaiting_id' && msg.text) {
+
+    const id = msg.text.trim();
+
+    if (!/^\d{4}$/.test(id)) {
+      return bot.sendMessage(chatId, `❌ Screenshot ID must be exactly 4 digits. Try again.`);
     }
-  
-    // ───── 📸 Screenshot Upload Flow ─────────────────────
-    const screenshotSession = screenshotSessions[chatId];
-    if (screenshotSession) {
-      console.log('📸 Screenshot flow');
-  
-      if (screenshotSession.step === 'awaiting_id' && msg.text) {
-        const id = msg.text.trim();
-        if (!/^\d{4}$/.test(id)) {
-          return bot.sendMessage(chatId, `❌ Screenshot ID must be exactly 4 digits. Try again.`);
-        }
-  
-        const snapshot = await db.ref(`Screenshot_id/${id}`).once('value');
-        if (snapshot.exists()) {
-          return bot.sendMessage(chatId, `❌ Screenshot ID *${id}* is already taken. Try a different one:`, { parse_mode: 'Markdown' });
-        }
-  
-        screenshotSession.screenshotId = id;
-        screenshotSession.step = 'awaiting_photo';
-        return bot.sendMessage(chatId, `✅ Screenshot ID set to *${id}*\n📤 Now send the screenshot photo:`, { parse_mode: 'Markdown' });
-      }
-  
-      if (screenshotSession.step === 'awaiting_photo') {
-        if (msg.photo) {
-          const fileId = msg.photo[msg.photo.length - 1].file_id;
-          await db.ref(`Screenshot_id/${screenshotSession.screenshotId}`).set({
-            image: fileId,
-            date: new Date().toISOString()
-          });
-  
-          delete screenshotSessions[chatId];
-          return bot.sendMessage(chatId, `✅ Screenshot saved under ID *${screenshotSession.screenshotId}*`, { parse_mode: 'Markdown' });
-        }
-  
-        if (msg.text && !msg.text.startsWith('/')) {
-          return bot.sendMessage(chatId, `❌ Please send a valid photo.`);
-        }
-      }
-  
-      
-      return; // 🔒 Block other flows
+
+    const snapshot = await db.ref(`Screenshot_id/${id}`).once('value');
+
+    if (snapshot.exists()) {
+      return bot.sendMessage(
+        chatId,
+        `❌ Screenshot ID *${id}* is already taken. Try a different one:`,
+        { parse_mode: 'Markdown' }
+      );
     }
-  
+
+    screenshotSession.screenshotId = id;
+    screenshotSession.step = 'awaiting_photo';
+
+    return bot.sendMessage(
+      chatId,
+      `✅ Screenshot ID set to *${id}*\n📤 Now send the screenshot photo:`,
+      { parse_mode: 'Markdown' }
+    );
+  }
+
+  if (screenshotSession.step === 'awaiting_photo') {
+
+    if (msg.photo) {
+
+      const fileId = msg.photo[msg.photo.length - 1].file_id;
+
+      await db.ref(`Screenshot_id/${screenshotSession.screenshotId}`).set({
+        image: fileId,
+        date: new Date().toISOString()
+      });
+
+      delete screenshotSessions[chatId];
+
+      return bot.sendMessage(
+        chatId,
+        `✅ Screenshot saved under ID *${screenshotSession.screenshotId}*`,
+        { parse_mode: 'Markdown' }
+      );
+    }
+
+    if (msg.text && !msg.text.startsWith('/')) {
+      return bot.sendMessage(chatId, `❌ Please send a valid photo.`);
+    }
+  }
+
+  return;
+}
     // ───── 🏪 Add Product Amount Flow ─────────────────────
     const addSession = addProductSessions[chatId];
     if (addSession && msg.text && !isNaN(msg.text)) {
