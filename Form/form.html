@@ -74,11 +74,11 @@
         <h3 style="display: inline-block;">Mobile bank</h3>
         <input type="checkbox" checked id="mobileBank" class="checkbox" name="mobileBank">
       </div>
-  <!--
+
       <div class="full-set">
         <h3 style="display: inline-block;">Full Set</h3>
         <input type="checkbox" id="fullSet" class="checkbox" name="fullSet">
-      </div>-->
+      </div>
   
       <div class="custom-date">
         <h3 style="display: inline-block;">Today</h3>
@@ -97,13 +97,19 @@
         </div>
       </div>
 
-      <div class="mobile-bank">
-        <h3>Mobile Bank Amount</h3>
-        <div id="mobile-bank">
-          <input type="number" class="text-number mobile-bank" placeholder="በ Mobile Bank ስንት ብር ገባ" id="mobile-bank-amt" />
-        </div>
-      </div>
 
+<div class="mobile-bank">
+  <h3>Mobile Bank</h3>
+
+  <label><input type="checkbox" class="bankCheck" data-bank="bank1"> Bank 1</label>
+  <label><input type="checkbox" class="bankCheck" data-bank="bank2"> Bank 2</label>
+  <label><input type="checkbox" class="bankCheck" data-bank="bank3"> Bank 3</label>
+  <label><input type="checkbox" class="bankCheck" data-bank="bank4"> Bank 4</label>
+  <label><input type="checkbox" class="bankCheck" data-bank="bank5"> Bank 5</label>
+  <label><input type="checkbox" class="bankCheck" data-bank="bank6"> Bank 6</label>
+
+  <div id="bankInputs"></div>
+</div>
 
       <div class="Payment-screenshot">
         <h3>Payment Screenshot IDs</h3>
@@ -298,10 +304,49 @@ auth.onAuthStateChanged((user) => {
       const fullPayment = document.getElementById('fullPayment').checked;
       const dube = document.getElementById('dube').value.trim();
       const mobileBank = document.getElementById('mobileBank').checked;
-      const nameofseller = document.getElementById('sifan_or_samhar').value.trim();
+      const nameofseller = document.getElementById('sifan_or_samhar').value.trim() ; 
+      const timestamp = Date.now()
       const cash = parseFloat(document.getElementById('cashAmount').value) || 0;
       const overallQabd = parseFloat(document.getElementById('overallQabd').value) || 0;
-      const mobilebankamt = parseFloat(document.getElementById('mobile-bank-amt').value) || 0;
+const banks = [];
+
+document.querySelectorAll(".bankCheck").forEach(cb => {
+  const bank = cb.dataset.bank;
+
+  if (cb.checked) {
+    const input = document.querySelector(`#${bank} input`);
+    const amount = parseFloat(input?.value) || 0;
+
+    banks.push({
+      bank: bank,
+      amount: amount
+    });
+  }
+});
+
+
+      
+
+  const bankInputs = document.getElementById("bankInputs");
+
+document.querySelectorAll(".bankCheck").forEach(cb => {
+  cb.addEventListener("change", (e) => {
+    const bank = e.target.dataset.bank;
+
+    if (e.target.checked) {
+      const div = document.createElement("div");
+      div.id = bank;
+      div.innerHTML = `
+        <h4>${bank.toUpperCase()} Amount</h4>
+        <input type="number" class="text-number" placeholder="Enter amount">
+      `;
+      bankInputs.appendChild(div);
+    } else {
+      document.getElementById(bank)?.remove();
+    }
+  });
+});
+
 
       let date;
       if (document.getElementById("todayCheck").checked) {
@@ -337,7 +382,8 @@ auth.onAuthStateChanged((user) => {
         screenshotIds,
         nameofseller,
         date,
-        mobilebankamt,
+        timestamp,
+        banks,
         products, 
         dube,
         cash,
@@ -436,6 +482,29 @@ if (productKey) {
     });
 
 
+    const bankInputs = document.getElementById("bankInputs");
+
+document.querySelectorAll(".bankCheck").forEach(cb => {
+  cb.addEventListener("change", (e) => {
+    const bank = e.target.dataset.bank;
+
+    if (e.target.checked) {
+      const div = document.createElement("div");
+      div.className = "bank-input";
+      div.id = bank;
+
+      div.innerHTML = `
+        <h4>${bank.toUpperCase()} Amount</h4>
+        <input type="number" class="text-number" placeholder="Enter ${bank} amount">
+      `;
+
+      bankInputs.appendChild(div);
+    } else {
+      const el = document.getElementById(bank);
+      if (el) el.remove();
+    }
+  });
+});
   </script>
 
     <script src="../common/common.js"></script>

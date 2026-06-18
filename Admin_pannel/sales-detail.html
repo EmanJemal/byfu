@@ -26,19 +26,39 @@
 
 <div class="dashboard">
   <div class="card">
-    <h3>This Month Sales</h3>
-    <p id="monthSales">0</p>
+    <h3>የዚ ወር ሽያጭ</h3>
+    <p id="monthSales">Loading...</p>
+  </div>
+
+    <div class="card">
+    <h3>የተሸጡ እቃዎች ብዛት</h3>
+    <p id="totalSold">Loading...</p>
   </div>
 
   <div class="card">
-    <h3>Sifan Sales</h3>
-    <p id="sifanSales">0</p>
+    <h3>Sifan ሽያጭ</h3>
+    <p id="sifanSales">Loading...</p>
+    <h4 class="sifanpercent"></h4>
   </div>
 
-  <div class="card">
-    <h3>Total Products Sold</h3>
-    <p id="totalSold">0</p>
+    <div class="card">
+    <h3>samhar ሽያጭ</h3>
+    <p id="samharSales">Loading...</p>
+<h4 class="samharpercent"></h4>
   </div>
+
+    <div class="card">
+    <h3>Tsedy ሽያጭ</h3>
+    <p id="TsedySales">Loading...</p>
+    <h4 class="tsedypercent"></h4>
+  </div>
+
+      <div class="card">
+    <h3>Nardos ሽያጭ</h3>
+    <p id="NardosSales">Loading...</p>
+    <h4 class="nardospercent"></h4>
+  </div>
+
 </div>
 
 <h2 style="margin:20px;">All Purchases</h2>
@@ -78,10 +98,9 @@
   <thead>
     <tr>
       <th onclick="sortTable(0)" style="cursor:pointer;">Date ⬍</th>
-      <th onclick="sortTable(1)" style="cursor:pointer;">Location ⬍</th>
-      <th onclick="sortTable(2)" style="cursor:pointer;">Product ⬍</th>
+      <th onclick="sortTable(1)" style="cursor:pointer;">Customer Name ⬍</th>
+      <th onclick="sortTable(2)" style="cursor:pointer;">Seller ⬍</th>
       <th onclick="sortTable(3)" style="cursor:pointer;">Qty ⬍</th>
-      <th onclick="sortTable(4)" style="cursor:pointer;">Price ⬍</th>
       <th onclick="sortTable(5)" style="cursor:pointer;">Total ⬍</th>
     </tr>
   </thead>
@@ -110,61 +129,138 @@
       firebase.initializeApp(firebaseConfig);
       const db = firebase.database();
 
+    const auth = firebase.auth();
 
-      function loadDashboard() {
-        const now = new Date();
-        const currentMonth = now.getMonth();
-        const currentYear = now.getFullYear();
-
-        firebase.auth().onAuthStateChanged(user => {
-        if (!user) return;
-
-        db.ref("purchases").once("value").then(snapshot => {
-          const data = snapshot.val();
-          console.log(data);
-        });
-});
-
-db.ref("purchases").once("value").then(snapshot => {
-  const data = snapshot.val();
-
-  let monthSales = 0;
-  let sifanSales = 0;
-  let totalSold = 0;
-
-  if (data) {
-    Object.values(data).forEach(purchase => {
-      const date = new Date(purchase.date);
-
-      (purchase.products || []).forEach(p => {
-        const price = Number(p.price || 0);
-        const qty = Number(p.qty || 1);
-
-        totalSold += qty;
-
-        const total = price * qty;
-
-        if (date.getMonth() === currentMonth && date.getFullYear() === currentYear) {
-          monthSales += total;
-        }
-
-        if ((purchase.location || "").toLowerCase().includes("sifan")) {
-          sifanSales += total;
-        }
-      });
-    });
+auth.onAuthStateChanged((user) => {
+  if (!user) {
+    // If not signed in, redirect to login
+    window.location.href = "../loginpage.html";
   }
-
-  document.getElementById("monthSales").textContent = monthSales.toLocaleString() + " Birr";
-  document.getElementById("sifanSales").textContent = sifanSales.toLocaleString() + " Birr";
-  document.getElementById("totalSold").textContent = totalSold.toLocaleString();
-
-  // 👉 ADD THIS LINE
-  renderTable(data);
 });
 
-loadDashboard();
 
+function loadDashboard() {
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+
+  let totalSales = 0;
+
+  db.ref("purchases").once("value").then(snapshot => {
+    const data = snapshot.val();
+
+    console.log("Purchases:", data);
+
+    let monthSales = 0;
+    let sifanSales = 0;
+    let TsedySales = 0;
+    let samharSales = 0;
+    let NardosSales = 0;
+    let totalSold = 0;
+
+    if (data) {
+      Object.values(data).forEach(purchase => {
+        const date = new Date(purchase.timestamp);
+
+let bankTotal = 0;
+
+// NEW SYSTEM (multiple banks)
+if (Array.isArray(purchase.banks) && purchase.banks.length > 0) {
+  purchase.banks.forEach(b => {
+    bankTotal += Number(b.amount || 0);
+  });
+}
+
+// OLD SYSTEM fallback
+const oldBankAmount = Number(purchase.mobilebankamt || 0);
+
+// final safe bank value
+const finalBankAmount = bankTotal > 0 ? bankTotal : oldBankAmount;
+
+const amount =
+  finalBankAmount +
+  Number(purchase.cash || 0) +
+  Number(purchase.overallQabd || 0);
+
+      const products = purchase.products || purchase.items || {};
+
+      Object.values(products).forEach(product => {
+        totalSold += Number(product.qty || 0);
+      });
+
+        if (
+          date.getMonth() === currentMonth &&
+          date.getFullYear() === currentYear
+        ) {
+          monthSales += amount;
+          totalSales += amount;
+        }
+
+        if (
+          (purchase.nameofseller || "")
+            .toLowerCase()
+            .includes("sifan")
+        ) {
+          sifanSales += amount;
+        }
+
+        if (
+          (purchase.nameofseller || "")
+            .toLowerCase()
+            .includes("sam")
+        ) {
+          samharSales += amount;
+        }
+
+        if (
+          (purchase.nameofseller || "")
+            .toLowerCase()
+            .includes("ts")
+        ) {
+          TsedySales += amount;
+        }
+        if (
+          (purchase.nameofseller || "")
+            .toLowerCase()
+            .includes("nar")
+        ) {
+          NardosSales += amount;
+        }
+        const sifanPercent = totalSales ? (sifanSales / totalSales) * 100 : 0;
+        const samharPercent = totalSales ? (samharSales / totalSales) * 100 : 0;
+        const tsedyPercent = totalSales ? (TsedySales / totalSales) * 100 : 0;
+        const nardosPercent = totalSales ? (NardosSales / totalSales) * 100 : 0;
+
+document.querySelector(".sifanpercent").textContent = sifanPercent.toFixed(1) + "% of total sales";
+document.querySelector(".samharpercent").textContent = samharPercent.toFixed(1) + "% of total sales";
+document.querySelector(".tsedypercent").textContent = tsedyPercent.toFixed(1) + "% of total sales";
+document.querySelector(".nardospercent").textContent = nardosPercent.toFixed(1) + "% of total sales";
+      });
+    }
+
+    document.getElementById("monthSales").textContent =
+      monthSales.toLocaleString() + " Birr";
+
+    document.getElementById("sifanSales").textContent =
+      sifanSales.toLocaleString() + " Birr";
+
+    document.getElementById("samharSales").textContent =
+      samharSales.toLocaleString() + " Birr";
+
+    document.getElementById("TsedySales").textContent =
+      TsedySales.toLocaleString() + " Birr";
+
+    document.getElementById("NardosSales").textContent =
+      NardosSales.toLocaleString() + " Birr";
+
+    document.getElementById("totalSold").textContent =
+      totalSold.toLocaleString();
+
+
+
+    renderTable(data);
+  });
+}
 
 function renderTable(data) {
   const tbody = document.querySelector("#salesTable tbody");
@@ -173,29 +269,36 @@ function renderTable(data) {
   if (!data) return;
 
   Object.values(data).forEach(purchase => {
-    const date = new Date(purchase.date).toLocaleDateString();
-    const location = purchase.location || "";
+    const products = purchase.products || {};
 
-    (purchase.products || []).forEach(p => {
-      const qty = Number(p.qty || 1);
+    let totalQty = 0;
+    let totalAmount = 0;
+
+    Object.values(products).forEach(p => {
+      const qty = Number(p.qty || 0);
       const price = Number(p.price || 0);
-      const total = qty * price;
 
-      const row = `
-        <tr>
-          <td>${date}</td>
-          <td>${location}</td>
-          <td>${p.name || "Unknown"}</td>
-          <td>${qty}</td>
-          <td>${price}</td>
-          <td>${total}</td>
-        </tr>
-      `;
-
-      tbody.innerHTML += row;
+      totalQty += qty;
+      totalAmount += qty * price;
     });
+
+const row = `
+  <tr onclick="openCustomer('${purchase.customerName}')">
+    <td>${new Date(purchase.date || purchase.timestamp ).toLocaleDateString()}</td>
+    <td>${purchase.customerName || ""}</td>
+    <td>${purchase.nameofseller || ""}</td>
+    <td>${totalQty}</td>
+    <td>${totalAmount.toLocaleString()}</td>
+  </tr>
+`;
+    tbody.innerHTML += row;
   });
-}}
+}
+loadDashboard();
+
+function openCustomer(id) {
+  window.location.href = `customer.html?id=${id}`;
+}
 document.getElementById("searchInput").addEventListener("input", function () {
   const filter = this.value.toLowerCase();
   const rows = document.querySelectorAll("#salesTable tbody tr");
@@ -214,21 +317,19 @@ document.getElementById("searchInput").addEventListener("input", function () {
 document.getElementById("exportBtn").addEventListener("click", function () {
   const rows = document.querySelectorAll("#salesTable tbody tr");
 
-  let exportData = [];
+  const exportData = [];
 
   rows.forEach(row => {
-    // skip hidden rows (filtered out by search)
     if (row.style.display === "none") return;
 
     const cells = row.querySelectorAll("td");
 
     exportData.push({
-      Date: cells[0]?.innerText,
-      Location: cells[1]?.innerText,
-      Product: cells[2]?.innerText,
-      Qty: cells[3]?.innerText,
-      Price: cells[4]?.innerText,
-      Total: cells[5]?.innerText,
+      Date: cells[0]?.innerText || "",
+      Customer: cells[1]?.innerText || "",
+      Seller: cells[2]?.innerText || "",
+      Qty: cells[3]?.innerText || "",
+      Total: cells[4]?.innerText || ""
     });
   });
 
@@ -238,12 +339,15 @@ document.getElementById("exportBtn").addEventListener("click", function () {
   }
 
   const worksheet = XLSX.utils.json_to_sheet(exportData);
+
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "Sales");
 
-  XLSX.writeFile(workbook, "filtered-sales.xlsx");
+  XLSX.writeFile(
+    workbook,
+    `sales-${new Date().toISOString().split("T")[0]}.xlsx`
+  );
 });
-
 let sortDirection = {}; // remembers asc/desc per column
 
 function sortTable(columnIndex) {
@@ -279,6 +383,8 @@ function sortTable(columnIndex) {
   // re-append sorted rows
   rows.forEach(row => tbody.appendChild(row));
 }
+    
+    
     </script>
 </body>
 </html>
