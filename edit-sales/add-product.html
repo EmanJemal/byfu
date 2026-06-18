@@ -114,88 +114,79 @@
     const product = JSON.parse(localStorage.getItem("selectedProductFull"));
     document.getElementById("name").value = product.name;
 
-    document.getElementById("addBtn").addEventListener("click", async () => {
-      const from = document.getElementById("fromLocation").value;
-      const to = document.getElementById("toLocation").value;
-      const amount = parseInt(document.getElementById("amount").value);
+document.getElementById("addBtn").addEventListener("click", async () => {
+  const from = document.getElementById("fromLocation").value;
+  const to = document.getElementById("toLocation").value;
+  const amount = parseInt(document.getElementById("amount").value);
 
-      if (from === to) {
-        return alert("Choose different locations.");
-      }
+  if (isNaN(amount) || amount <= 0) {
+    return alert("Enter a valid amount.");
+  }
 
+  const ref = db.ref("products/" + product.key);
+  const snap = await ref.once("value");
+  const current = snap.val() || {};
 
-      if (isNaN(amount) || amount <= 0) {
-        return alert("Enter a valid amount.");
-      }
+  const fromField = `amount_${from}`;
+  const toField = `amount_${to}`;
 
-      
-      if (from === "outsider") {
-          const currentAmount = parseInt(current[toField]) || 0;
+  const fromAmount = parseInt(current[fromField]) || 0;
+  const toAmount = parseInt(current[toField]) || 0;
 
-          await ref.update({
-            [toField]: currentAmount + amount
-          });
+  if (from === to) {
+    return alert("Choose different locations.");
+  }
 
-          await db.ref("stock_transfers").push({
-            type: "incoming_stock",
-            from: "outsider",
-            to,
-            amount,
-            code: product.code,
-            date: Date.now()
-          });
+  // 🚚 OUTSIDER = incoming stock
+  if (from === "outsider") {
+    const newToAmount = toAmount + amount;
 
-          alert(`✅ Added ${amount} items to ${to}`);
-          return;
-        }
-
-      if (isNaN(amount) || amount <= 0) {
-        return alert("Enter a valid amount.");
-      }
-
-      const fromField = `amount_${from}`;
-      const toField = `amount_${to}`;
-
-      const ref = db.ref("products/" + product.key);
-      const snap = await ref.once("value");
-      const current = snap.val();
-
-      const fromAmount = parseInt(current[fromField]) || 0;
-      const toAmount = parseInt(current[toField]) || 0;
-
-      if (fromAmount < amount) {
-        return alert(
-          `Not enough stock.\nAvailable: ${fromAmount}`
-        );
-      }
-
-      const updates = {};
-      updates[fromField] = fromAmount - amount;
-      updates[toField] = toAmount + amount;
-
-      await ref.update(updates);
-
-      await db.ref("stock_transfers").push({
-        code: product.code,
-        product_name: product.name,
-        from,
-        to,
-        amount,
-        before_from: fromAmount,
-        after_from: fromAmount - amount,
-        before_to: toAmount,
-        after_to: toAmount + amount,
-        date: Date.now()
-      });
-
-      alert(
-        `✅ Transferred ${amount} items\n\n` +
-        `${from}: ${fromAmount} → ${fromAmount - amount}\n` +
-        `${to}: ${toAmount} → ${toAmount + amount}`
-      );
-
-      window.history.back();
+    await ref.update({
+      [toField]: newToAmount
     });
-  </script>
+
+    await db.ref("stock_transfers").push({
+      type: "incoming",
+      from: "outsider",
+      to,
+      amount,
+      code: product.code,
+      date: Date.now()
+    });
+
+    return alert(`Added ${amount} to ${to}`);
+  }
+
+  // ❌ normal transfer validation
+  if (fromAmount < amount) {
+    return alert(`Not enough stock in ${from}`);
+  }
+
+  const updates = {};
+  updates[fromField] = fromAmount - amount;
+  updates[toField] = toAmount + amount;
+
+  await ref.update(updates);
+
+  await db.ref("stock_transfers").push({
+    type: "transfer",
+    code: product.code,
+    product_name: product.name,
+    from,
+    to,
+    amount,
+    before_from: fromAmount,
+    after_from: fromAmount - amount,
+    before_to: toAmount,
+    after_to: toAmount + amount,
+    date: Date.now()
+  });
+
+  alert("Transfer successful!");
+  window.history.back();
+});
+
+
+ </script>
 </body>
 </html>
