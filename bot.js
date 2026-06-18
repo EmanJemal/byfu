@@ -1499,7 +1499,7 @@ bot.onText(/\/help/, (msg) => {
       /cancel - Cancel current operation
 
       ⚙️ *Extra Features*
-      • Add stock / transfer stock via buttons
+      • Add stock /transfer stock via buttons
       • Real-time purchase notifications
       • Automatic stock updates
 

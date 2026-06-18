@@ -78,6 +78,10 @@
       <div class="full-set">
         <h3 style="display: inline-block;">Full Set</h3>
         <input type="checkbox" id="fullSet" class="checkbox" name="fullSet">
+        <h3>Note</h3>
+        <div id="note-div">
+          <input type="text" class="text-number note-input" placeholder="Note" id="note" />
+        </div>
       </div>
   
       <div class="custom-date">
@@ -93,7 +97,7 @@
       <div class="cash-amt">
         <h3>Cash</h3>
         <div id="cash-amt">
-          <input type="number" class="text-number cash-amt" placeholder="በ Cash ስንት ብር ገባ" id="cashAmount" />
+          <input type="number" class="text-number note" placeholder="በ Cash ስንት ብር ገባ" id="cashAmount" />
         </div>
       </div>
 
@@ -303,6 +307,7 @@ auth.onAuthStateChanged((user) => {
       e.preventDefault();
 
       const customerName = document.getElementById('customerName').value.trim();
+      const note = document.getElementById('note').value.trim();
       const fullPayment = document.getElementById('fullPayment').checked;
       const dube = document.getElementById('dube').value.trim();
       const mobileBank = document.getElementById('mobileBank').checked;
@@ -389,6 +394,7 @@ document.querySelectorAll(".bankCheck").forEach(cb => {
         products, 
         dube,
         cash,
+        note,
         overallQabd
       };
 

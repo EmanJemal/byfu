@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Add Product Amount</title>
+  <link rel="stylesheet" href="../common/header.css" />
+  <script src="../common/admincommon.j"></script>
+
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      padding: 20px;
+      background: #f8f8f8;
+    }
+
+    .form-container {
+      background: white;
+      max-width: 500px;
+      margin: 40px auto;
+      padding: 30px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    h2 {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      margin-top: 10px;
+      font-weight: bold;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 10px;
+      margin-top: 4px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    button {
+      margin-top: 20px;
+      background-color: #28a745;
+      color: white;
+      padding: 12px;
+      width: 100%;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #1e7e34;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="form-container">
+    <h2>Add Product Amount</h2>
+    <label>Product</label>
+    <input type="text" id="name" disabled />
+
+
+    <label>Transfer From</label>
+    <select id="fromLocation">
+      <option value="store">📦 Store</option>
+      <option value="suq">🏪 Suq</option>
+      <option value="phoenix_suq">🏪 Phoenix Suq</option>
+      <option value="outsider">🚚 Outsider</option>
+    </select>
+
+    <label>Transfer To</label>
+    <select id="toLocation">
+      <option value="store">📦 Store</option>
+      <option value="suq">🏪 Suq</option>
+      <option value="phoenix_suq">🏪 Phoenix Suq</option>
+    </select>
+
+    <label>Amount to Transfer</label>
+    <input type="number" id="amount" />
+
+
+    <button id="addBtn">Add Amount</button>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSncXH9TG_q9VyJcn377j7YKESFC-KChI",
+      authDomain: "byd-furniture-36585.firebaseapp.com",
+      databaseURL: "https://byd-furniture-36585-default-rtdb.firebaseio.com",
+      projectId: "byd-furniture-36585",
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    firebase.auth().onAuthStateChanged(async user => {
+            if (!user) {
+              await firebase.auth().signInAnonymously().catch(err => {
+                console.error("Anonymous login failed", err);
+              });
+              return;
+            }})
+
+
+    const product = JSON.parse(localStorage.getItem("selectedProductFull"));
+    document.getElementById("name").value = product.name;
+
+    document.getElementById("addBtn").addEventListener("click", async () => {
+      const from = document.getElementById("fromLocation").value;
+      const to = document.getElementById("toLocation").value;
+      const amount = parseInt(document.getElementById("amount").value);
+
+      if (from === to) {
+        return alert("Choose different locations.");
+      }
+
+
+      if (isNaN(amount) || amount <= 0) {
+        return alert("Enter a valid amount.");
+      }
+
+      
+      if (from === "outsider") {
+          const currentAmount = parseInt(current[toField]) || 0;
+
+          await ref.update({
+            [toField]: currentAmount + amount
+          });
+
+          await db.ref("stock_transfers").push({
+            type: "incoming_stock",
+            from: "outsider",
+            to,
+            amount,
+            code: product.code,
+            date: Date.now()
+          });
+
+          alert(`✅ Added ${amount} items to ${to}`);
+          return;
+        }
+
+      if (isNaN(amount) || amount <= 0) {
+        return alert("Enter a valid amount.");
+      }
+
+      const fromField = `amount_${from}`;
+      const toField = `amount_${to}`;
+
+      const ref = db.ref("products/" + product.key);
+      const snap = await ref.once("value");
+      const current = snap.val();
+
+      const fromAmount = parseInt(current[fromField]) || 0;
+      const toAmount = parseInt(current[toField]) || 0;
+
+      if (fromAmount < amount) {
+        return alert(
+          `Not enough stock.\nAvailable: ${fromAmount}`
+        );
+      }
+
+      const updates = {};
+      updates[fromField] = fromAmount - amount;
+      updates[toField] = toAmount + amount;
+
+      await ref.update(updates);
+
+      await db.ref("stock_transfers").push({
+        code: product.code,
+        product_name: product.name,
+        from,
+        to,
+        amount,
+        before_from: fromAmount,
+        after_from: fromAmount - amount,
+        before_to: toAmount,
+        after_to: toAmount + amount,
+        date: Date.now()
+      });
+
+      alert(
+        `✅ Transferred ${amount} items\n\n` +
+        `${from}: ${fromAmount} → ${fromAmount - amount}\n` +
+        `${to}: ${toAmount} → ${toAmount + amount}`
+      );
+
+      window.history.back();
+    });
+  </script>
+</body>
+</html>
