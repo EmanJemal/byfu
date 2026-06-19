@@ -105,9 +105,9 @@
     // Pre-fill input values
     document.getElementById("name").value = product.name || "";
     document.getElementById("code").value = product.code || "";
-    document.getElementById("amount_store").value = product.amount_store || -1;
-    document.getElementById("amount_suq").value = product.amount_suq || -1;
-    document.getElementById("amount_phoenix_suq").value = product.amount_phoenix_suq || -1;
+    document.getElementById("amount_store").value = product.amount_store;
+    document.getElementById("amount_suq").value = product.amount_suq;
+    document.getElementById("amount_phoenix_suq").value = product.amount_phoenix_suq;
 
     document.getElementById("saveBtn").addEventListener("click", async () => {
       const updates = {
