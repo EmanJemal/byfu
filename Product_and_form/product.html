@@ -84,6 +84,11 @@ auth.onAuthStateChanged((user) => {
         const products = snapshot.val();
         if (!products) return container.innerHTML = "<p>No products found.</p>";
   
+    //Object.entries(products).forEach(([key, product]) => {
+      //console.log(key, product.code, typeof product.code);
+    //});
+
+            
         const sortedEntries = Object.entries(products).sort((a, b) => {
           const codeA = a[1].code?.substring(0, 2) || "99";
           const codeB = b[1].code?.substring(0, 2) || "99";
