@@ -13,6 +13,7 @@ if (!sessionStart || now - parseInt(sessionStart) > FOUR_MINUTES) {
     window.location.href = "../index.html";
   }, FOUR_MINUTES - (now - parseInt(sessionStart)));
 }
+/*
 document.getElementById("logout-btn").addEventListener("click", () => {
     localStorage.removeItem("sessionStart");  // 🧼 Clear the session
     window.location.href = "../index.html";   // 🔁 Redirect to login
@@ -32,3 +33,4 @@ bot.onText(/\/cancel/, (msg) => {
 
   bot.sendMessage(chatId, '🚫 Operation cancelled. You can now enter a new command.');
 });
+*/
