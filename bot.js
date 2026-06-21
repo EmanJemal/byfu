@@ -16,13 +16,13 @@ const adminChats = [
   { id: process.env.ADMIN_2_CHAT_ID, code: '' }
 ];
 const tsedi = [
- { id: process.env.ADMIN_3_CHAT_ID, code: '' }//1133990573 si
+ { id: process.env.ADMIN_3_CHAT_ID, code: '' }//113 si
 ];
 const amana = [
-  { id: process.env.ADMIN_2_CHAT_ID, code: '' }//582144194
+  { id: process.env.ADMIN_2_CHAT_ID, code: '' }//58
 ];
 const arafat = [
-  { id: process.env.ADMIN_1_CHAT_ID, code: '' }//5169578668
+  { id: process.env.ADMIN_1_CHAT_ID, code: '' }//51
 ];
 
 // ─── CORS Setup ────────────────────────────────────────────────
