@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>User Page</title>
+  <link rel="stylesheet" href="../common/header.css">
+  <link rel="stylesheet" href="purchase_list.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins&display=swap" rel="stylesheet" />
+  <script src="https://kit.fontawesome.com/a9dbad3c27.js" crossorigin="anonymous"></script>
+  <script src="../common/admincommon.j"></script>
+
+  <style>
+    .tabs {
+      display: flex;
+      gap: 10px;
+      margin: 20px 0;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .b{
+      font-weight: bold;
+    }
+
+    .tab-btn {
+      padding: 10px 20px;
+      background-color: #e0e0e0;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: all 0.3s;
+    }
+
+    .tab-btn.active {
+      background-color: #28a745;
+      color: white;
+    }
+
+    .tab-btn:hover {
+      background-color: #218838;
+      color: white;
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    .transfer-box {
+      background: white;
+      border-left: 4px solid #28a745;
+      padding: 20px;
+      margin: 15px 0;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .transfer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .transfer-header h3 {
+      margin: 0;
+      color: #333;
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .transfer-badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .transfer-badge.incoming {
+      background-color: #d4edda;
+      color: #155724;
+    }
+
+    .transfer-badge.transfer {
+      background-color: #cce5ff;
+      color: #004085;
+    }
+
+    .transfer-content {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    .transfer-image {
+      flex-shrink: 0;
+    }
+
+    .transfer-image img {
+      width: 200px;
+      height: 200px;
+      object-fit: cover;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .transfer-info {
+      flex: 1;
+      min-width: 300px;
+    }
+
+
+  .exportBtn {
+    background-color: #d91717;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    font-size: 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-bottom: 20px;
+  }
+
+  .exportBtn:hover {
+    background-color: #980e0e;
+  }
+
+    .transfer-details {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 15px;
+      margin-bottom: 10px;
+    }
+
+    .detail-row {
+      display: flex;
+      justify-content: left;
+      padding: 8px 0;
+      border-bottom: 1px solid #eee;
+    }
+
+    .detail-row strong {
+      color: #555;
+    }
+
+    .detail-row span {
+      color: #333;
+    }
+
+    .transfer-flow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      background-color: #f9f9f9;
+      border-radius: 5px;
+      margin: 10px 0;
+      flex-wrap: wrap;
+    }
+
+    .location-badge {
+      padding: 5px 10px;
+      background-color: #e9ecef;
+      border-radius: 5px;
+      font-weight: bold;
+    }
+
+    .arrow {
+      font-size: 20px;
+      color: #28a745;
+      font-weight: bold;
+    }
+
+    .amount-highlight {
+      background-color: #fff3cd;
+      padding: 5px 10px;
+      border-radius: 5px;
+      font-weight: bold;
+      color: #856404;
+    }
+
+    .timestamp {
+      font-size: 12px;
+      color: #999;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 768px) {
+      .transfer-content {
+        flex-direction: column;
+      }
+
+      .transfer-image img {
+        width: 150px;
+        height: 150px;
+      }
+
+      .transfer-info {
+        min-width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+ 
+  <header class="header">
+    <div></div>
+    <img src="../byd.png" alt="BYD Furniture Logo" class="logo" />
+    <div></div>
+  </header>
+
+  <h1>📋 Records</h1>
+  
+  <!-- Tab Navigation -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('purchases')">💳 ሽያጭ</button>
+    <button class="tab-btn" onclick="switchTab('transfers')">📦 ገቢ</button>
+  </div>
+
+  <!-- Loader -->
+  <div id="loader" style="display: flex; justify-content: center; align-items: center; height: 60vh;">
+      <iframe src="https://lottie.host/embed/0a2e16ad-d163-4be1-8c79-31a912d3893e/efW07Kdq39.lottie" 
+              style="width: 300px; height: 300px; border: none;"></iframe>
+  </div>
+
+  <!-- Purchases Tab -->
+  <div id="purchases" class="tab-content active">
+    <button id="exportPurchasesBtn, .exportBtn" id="exportBtn">⬇️ Export Purchases to Excel</button>
+    <div id="purchaseContainer"></div>
+  </div>
+
+  <!-- Stock Transfers Tab -->
+  <div id="transfers" class="tab-content">
+    <button id="exportTransfersBtn">⬇️ Export Transfers to Excel</button>
+    <div id="transferContainer"></div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSncXH9TG_q9VyJcn377j7YKESFC-KChI",
+      authDomain: "byd-furniture-36585.firebaseapp.com",
+      databaseURL: "https://byd-furniture-36585-default-rtdb.firebaseio.com",
+      projectId: "byd-furniture-36585",
+      storageBucket: "byd-furniture-36585.appspot.com",
+      messagingSenderId: "133527815399",
+      appId: "1:133527815399:web:8ef671206d0478824ece42"
+    };
+  
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const auth = firebase.auth();
+  
+    let allPurchaseRows = [];
+    let allTransferRows = [];
+  
+    function hideLoader() {
+      document.getElementById("loader").style.display = "none";
+    }
+
+    function switchTab(tabName) {
+      // Hide all tabs
+      document.getElementById("purchases").classList.remove("active");
+      document.getElementById("transfers").classList.remove("active");
+
+      // Remove active from all buttons
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.remove("active");
+      });
+
+      // Show selected tab and activate button
+      document.getElementById(tabName).classList.add("active");
+      event.target.classList.add("active");
+    }
+  
+    // Redirect if not logged in
+    auth.onAuthStateChanged((user) => {
+      if (!user) {
+        window.location.href = "../loginpage.html";
+      } else {
+        loadAllData(); // load both purchases and transfers
+      }
+    });
+  
+    async function loadAllData() {
+      try {
+        const [productsSnap, screenshotsSnap, purchasesSnap, transfersSnap] = await Promise.all([
+          db.ref("products").once("value"),
+          db.ref("Screenshot_id").once("value"),
+          db.ref("purchases").once("value"),
+          db.ref("stock_transfers").once("value")
+        ]);
+  
+        const productMap = productsSnap.val() || {};
+        const screenshotMap = screenshotsSnap.val() || {};
+        const purchases = purchasesSnap.val() || {};
+        const transfers = transfersSnap.val() || {};
+
+        // Load purchases
+        loadPurchases(purchases, productMap, screenshotMap);
+
+        // Load stock transfers with product images
+        loadStockTransfers(transfers, productMap);
+  
+        hideLoader();
+      } catch (err) {
+        console.error("Error loading data:", err);
+        hideLoader();
+      }
+    }
+
+    function loadPurchases(purchases, productMap, screenshotMap) {
+      const container = document.getElementById("purchaseContainer");
+      container.innerHTML = ""; // clear before loading
+      allPurchaseRows = [];
+  
+      Object.values(purchases).reverse().forEach(purchase => {
+        const box = document.createElement("div");
+        box.className = "purchase-box";
+  
+        // Build product list
+        const productHTML = (purchase.products || []).map(prod => {
+          const img = productMap[prod.id]?.image || '../products/placeholder.jpg';
+          const imageUrl = img.startsWith('AgA') 
+            ? `https://byfu-production-fe07.up.railway.app/telegram-image/${img}`
+            : (img.startsWith('http') ? img : '../products/placeholder.jpg');
+  
+          allPurchaseRows.push({
+            Customer: purchase.customerName || '',
+            Date: purchase.date || '',
+            Seller: purchase.nameofseller || '',
+            ProductName: prod.name || '',
+            ProductCode: prod.code || '',
+            Price: prod.price || '',
+            Qty: prod.qty || '',
+            Choice: prod.choice || '',
+            FullPayment: purchase.fullPayment ? 'Yes' : 'No',
+            FullSet: purchase.fullSet ? 'Yes' : 'No',
+            MobileBank: purchase.mobileBank ? 'Yes' : 'No'
+          });
+  
+          return `
+            <div class="product-entry">
+              <div class="image-group">
+                <img src="${imageUrl}" class="product-img" alt="product" />
+                <div class="details">
+                  <p><strong>Name:</strong> ${prod.name}</p>
+                  <p><strong>Code:</strong> ${prod.code}</p>
+                  <p><strong>Price:</strong> ${prod.price} birr</p>
+                  <p><strong>Qty:</strong> ${prod.qty}</p>
+                  <p><strong>Choice:</strong> ${prod.choice}</p>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("");
+  
+        // Screenshots
+        const screenshots = (purchase.screenshotIds || []).map(id => {
+          const code = screenshotMap[id];
+          if (!code) return '';
+          const src = `https://byfu-production-fe07.up.railway.app/telegram-image/${code.image}`;
+          return `<img src="${src}" class="screenshot-img" alt="screenshot" />`;
+        }).join("");
+  
+        // Final purchase box
+        box.innerHTML = `
+          <h2>${purchase.customerName || 'Unknown Customer'}</h2>
+          <p><strong>Date:</strong> ${purchase.date || 'N/A'}</p>
+          <p><strong>Seller:</strong> ${purchase.nameofseller || 'N/A'}</p>
+          <p><strong>Full Payment:</strong> ${purchase.fullPayment ? '✅' : '❌'} | 
+             <strong>Full Set:</strong> ${purchase.fullSet ? '✅' : '❌'} | 
+             <strong>Mobile Bank:</strong> ${purchase.mobileBank ? '✅' : '❌'}</p>
+  
+          <div class="section">
+            <h3>🛍️ Products</h3>
+            ${productHTML}
+          </div>
+  
+          <div class="section">
+            <h3>🖼️ Screenshots</h3>
+            <div class="image-group">${screenshots}</div>
+          </div>
+        `;
+  
+        container.appendChild(box);
+      });
+    }
+
+    function loadStockTransfers(transfers, productMap) {
+      const container = document.getElementById("transferContainer");
+      container.innerHTML = ""; // clear before loading
+      allTransferRows = [];
+
+      if (!transfers || Object.keys(transfers).length === 0) {
+        container.innerHTML = "<p style='text-align: center; color: #999; padding: 40px;'>No stock transfers yet</p>";
+        return;
+      }
+
+      // Sort transfers by date (newest first)
+      Object.values(transfers).sort((a, b) => {
+        return new Date(b.timestamp || 0) - new Date(a.timestamp || 0);
+      }).forEach(transfer => {
+        const box = document.createElement("div");
+        box.className = "transfer-box";
+
+        const isIncoming = transfer.type === "incoming";
+        const typeLabel = isIncoming ? "📥 Incoming Stock" : "🔄 Stock Transfer";
+        const badgeClass = isIncoming ? "incoming" : "transfer";
+
+        const date = new Date(transfer.timestamp).toLocaleString();
+
+        // Get product image
+        let productImage = '../products/placeholder.jpg';
+        const productCode = transfer.product_code || transfer.code;
+        
+        // Find product by code in productMap
+        for (let key in productMap) {
+          if (productMap[key].code === productCode) {
+            const img = productMap[key].image;
+            if (img) {
+              productImage = img.startsWith('AgA')
+                ? `https://byfu-production-fe07.up.railway.app/telegram-image/${img}`
+                : (img.startsWith('http') ? img : '../products/placeholder.jpg');
+            }
+            break;
+          }
+        }
+
+        let detailsHTML = '';
+        let exportRow = {
+          Type: transfer.type === "incoming" ? "Incoming" : "Transfer",
+          ProductCode: transfer.product_code || transfer.code || '',
+          ProductName: transfer.product_name || '',
+          Date: transfer.date_added || date,
+          Amount: transfer.amount || ''
+        };
+
+        if (isIncoming) {
+          
+          detailsHTML = `
+            <div class="transfer-flow">
+              <span class="location-badge">🚚 ${transfer.from.toUpperCase() === "OUTSIDER" ? "ከውጪ" : transfer.from.toUpperCase()}</span>
+              <span class="arrow">→</span>
+              <span class="location-badge">${transfer.to.toUpperCase() == "SUQ" ? "ወደ BYD" : transfer.to.toUpperCase()}</span>
+              <span class="amount-highlight">+${transfer.amount} units</span>
+            </div>
+            <div class="transfer-details">
+              <div class="detail-row">
+                <strong>ከማስተላለፉ በፊት የነበር ፍሬ:</strong>
+                <span>${transfer.before_amount || 0}</span>
+              </div>
+              <div class="detail-row">
+                <strong>ከተላለፈ ብሃላ ያለ ፍሬ:</strong>
+                <span>${transfer.after_amount || 0}</span>
+              </div>
+            </div>
+          `;
+
+          exportRow = {
+            ...exportRow,
+            From: "Outsider",
+            To: transfer.to,
+            BeforeAmount: transfer.before_amount || 0,
+            AfterAmount: transfer.after_amount || 0
+          };
+        } else {
+          detailsHTML = `
+            <div class="transfer-flow">
+              <span class="location-badge">${transfer.from.toUpperCase()}</span>
+              <span class="arrow">→</span>
+              <span class="location-badge">${transfer.to.toUpperCase()}</span>
+              <span class="amount-highlight">${transfer.amount} units</span>
+            </div>
+            <div class="transfer-details">
+              <div class="detail-row">
+                <strong>From (Before):</strong>
+                <span>${transfer.before_from || 0}</span>
+              </div>
+              <div class="detail-row">
+                <strong>From (After):</strong>
+                <span>${transfer.after_from || 0}</span>
+              </div>
+              <div class="detail-row">
+                <strong>To (Before):</strong>
+                <span>${transfer.before_to || 0}</span>
+              </div>
+              <div class="detail-row">
+                <strong>To (After):</strong>
+                <span>${transfer.after_to || 0}</span>
+              </div>
+            </div>
+          `;
+
+          exportRow = {
+            ...exportRow,
+            From: transfer.from,
+            To: transfer.to,
+            BeforeFrom: transfer.before_from || 0,
+            AfterFrom: transfer.after_from || 0,
+            BeforeTo: transfer.before_to || 0,
+            AfterTo: transfer.after_to || 0
+          };
+        }
+
+        box.innerHTML = `
+          <div class="transfer-header">
+            <h3>${typeLabel}</h3>
+            <span class="transfer-badge ${badgeClass}">${transfer.type.toUpperCase()}</span>
+          </div>
+          
+          <div class="transfer-content">
+            <div class="transfer-image">
+              <img src="${productImage}" alt="Product" />
+            </div>
+            
+            <div class="transfer-info">
+              <div class="transfer-details">
+                <div class="detail-row">
+                  <strong class="b">የእቃ ስም:</strong>
+                  <span>${transfer.product_name || 'N/A'}</span>
+                </div>
+                <div class="detail-row">
+                  <strong>ኮድ:</strong>
+                  <span>${transfer.product_code || transfer.code || 'N/A'}</span>
+                </div>
+              </div>
+              ${detailsHTML}
+              <div class="timestamp">
+                📅 ${date}
+              </div>
+            </div>
+          </div>
+        `;
+
+        container.appendChild(box);
+        allTransferRows.push(exportRow);
+      });
+    }
+  
+    // Export Purchases button
+    document.getElementById("exportPurchasesBtn").addEventListener("click", () => {
+      if (allPurchaseRows.length === 0) {
+        alert("No purchases to export.");
+        return;
+      }
+      const ws = XLSX.utils.json_to_sheet(allPurchaseRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Purchases");
+      XLSX.writeFile(wb, "purchases.xlsx");
+    });
+
+    // Export Transfers button
+    document.getElementById("exportTransfersBtn").addEventListener("click", () => {
+      if (allTransferRows.length === 0) {
+        alert("No transfers to export.");
+        return;
+      }
+      const ws = XLSX.utils.json_to_sheet(allTransferRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Stock Transfers");
+      XLSX.writeFile(wb, "stock_transfers.xlsx");
+    });
+  </script>
+  
+</body>
+</html>
