@@ -5,7 +5,7 @@ const FOUR_MINUTES = 120 * 60 * 1000;
 if (!sessionStart || now - parseInt(sessionStart) > FOUR_MINUTES) {
   // session expired or not found
   localStorage.removeItem("sessionStart");
-  window.location.href = "../index.html";
+  //window.location.href = "../index.html";
 } else {
   // Optional: set timer to auto-logout exactly at the 4-minute mark
   setTimeout(() => {

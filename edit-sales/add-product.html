@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Add Product Amount</title>
+  <title>Stock Transfer</title>
   <link rel="stylesheet" href="../common/header.css" />
-  <script src="../common/admincommon.j"></script>
+  <script src="../common/admincommon.js"></script>
 
   <style>
     body {
@@ -26,24 +26,39 @@
     h2 {
       text-align: center;
       margin-bottom: 20px;
+      color: #333;
     }
 
     label {
       display: block;
-      margin-top: 10px;
+      margin-top: 15px;
       font-weight: bold;
+      color: #555;
     }
 
     input, select {
       width: 100%;
       padding: 10px;
-      margin-top: 4px;
-      border: 1px solid #ccc;
+      margin-top: 5px;
+      border: 1px solid #ddd;
       border-radius: 6px;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: #28a745;
+      box-shadow: 0 0 5px rgba(40, 167, 69, 0.3);
+    }
+
+    input[disabled] {
+      background-color: #f0f0f0;
+      cursor: not-allowed;
     }
 
     button {
-      margin-top: 20px;
+      margin-top: 25px;
       background-color: #28a745;
       color: white;
       padding: 12px;
@@ -51,42 +66,60 @@
       border: none;
       border-radius: 6px;
       font-size: 16px;
+      font-weight: bold;
       cursor: pointer;
+      transition: background-color 0.3s;
     }
 
     button:hover {
+      background-color: #218838;
+    }
+
+    button:active {
       background-color: #1e7e34;
+    }
+
+    .error-message {
+      color: #dc3545;
+      font-size: 12px;
+      margin-top: 3px;
+    }
+
+    .loading {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
   </style>
 </head>
 <body>
 
   <div class="form-container">
-    <h2>Add Product Amount</h2>
+    <h2>📦 Stock Transfer</h2>
+    
     <label>Product</label>
     <input type="text" id="name" disabled />
 
-
     <label>Transfer From</label>
     <select id="fromLocation">
+      <option value="">-- Select Location --</option>
       <option value="store">📦 Store</option>
       <option value="suq">🏪 Suq</option>
       <option value="phoenix_suq">🏪 Phoenix Suq</option>
-      <option value="outsider">🚚 Outsider</option>
+      <option value="outsider">🚚 Outsider (Incoming)</option>
     </select>
 
     <label>Transfer To</label>
     <select id="toLocation">
+      <option value="">-- Select Location --</option>
       <option value="store">📦 Store</option>
       <option value="suq">🏪 Suq</option>
       <option value="phoenix_suq">🏪 Phoenix Suq</option>
     </select>
 
     <label>Amount to Transfer</label>
-    <input type="number" id="amount" />
+    <input type="number" id="amount" min="1" placeholder="Enter amount" />
 
-
-    <button id="addBtn">Add Amount</button>
+    <button id="addBtn">Complete Transfer</button>
   </div>
 
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
@@ -102,91 +135,151 @@
 
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
+
+    // Initialize auth
     firebase.auth().onAuthStateChanged(async user => {
-            if (!user) {
-              await firebase.auth().signInAnonymously().catch(err => {
-                console.error("Anonymous login failed", err);
-              });
-              return;
-            }})
+      if (!user) {
+        await firebase.auth().signInAnonymously().catch(err => {
+          console.error("Anonymous login failed:", err);
+          alert("Authentication failed. Please refresh the page.");
+        });
+      }
+    });
 
-
+    // Load product from localStorage
     const product = JSON.parse(localStorage.getItem("selectedProductFull"));
-    document.getElementById("name").value = product.name;
+    if (!product) {
+      alert("No product selected. Please go back and select a product.");
+      window.history.back();
+    } else {
+      document.getElementById("name").value = product.name || "Unknown Product";
+    }
 
-document.getElementById("addBtn").addEventListener("click", async () => {
-  const from = document.getElementById("fromLocation").value;
-  const to = document.getElementById("toLocation").value;
-  const amount = parseInt(document.getElementById("amount").value);
+    // Handle transfer button click
+    document.getElementById("addBtn").addEventListener("click", async () => {
+      try {
+        const btn = document.getElementById("addBtn");
+        const from = document.getElementById("fromLocation").value.trim();
+        const to = document.getElementById("toLocation").value.trim();
+        const amountInput = document.getElementById("amount").value.trim();
+        const amount = parseInt(amountInput);
 
-  if (isNaN(amount) || amount <= 0) {
-    return alert("Enter a valid amount.");
-  }
+        // Validation
+        if (!from) {
+          return alert("❌ Please select a 'From' location.");
+        }
+        if (!to) {
+          return alert("❌ Please select a 'To' location.");
+        }
+        if (isNaN(amount) || amount <= 0) {
+          return alert("❌ Please enter a valid amount (must be greater than 0).");
+        }
+        if (from === to && from !== "outsider") {
+          return alert("❌ Transfer 'From' and 'To' locations must be different.");
+        }
 
-  const ref = db.ref("products/" + product.key);
-  const snap = await ref.once("value");
-  const current = snap.val() || {};
+        // Disable button during transfer
+        btn.disabled = true;
+        btn.classList.add("loading");
+        btn.textContent = "Processing...";
 
-  const fromField = `amount_${from}`;
-  const toField = `amount_${to}`;
+        // Get current product data from Firebase
+        const ref = db.ref("products/" + product.key);
+        const snap = await ref.once("value");
+        const current = snap.val() || {};
 
-  const fromAmount = parseInt(current[fromField]) || 0;
-  const toAmount = parseInt(current[toField]) || 0;
+        const fromField = `amount_${from}`;
+        const toField = `amount_${to}`;
 
-  if (from === to) {
-    return alert("Choose different locations.");
-  }
+        const fromAmount = parseInt(current[fromField]) || 0;
+        const toAmount = parseInt(current[toField]) || 0;
 
-  // 🚚 OUTSIDER = incoming stock
-  if (from === "outsider") {
-    const newToAmount = toAmount + amount;
+        // Handle OUTSIDER (incoming stock)
+        if (from === "outsider") {
+          const newToAmount = toAmount + amount;
 
-    await ref.update({
-      [toField]: newToAmount
+          // Update product amount
+          await ref.update({
+            [toField]: newToAmount
+          });
+
+          // Log the incoming transfer
+          await db.ref("stock_transfers").push({
+            type: "incoming",
+            from: "outsider",
+            to: to,
+            product_code: product.code,
+            product_name: product.name,
+            amount: amount,
+            before_amount: toAmount,
+            after_amount: newToAmount,
+            timestamp: Date.now(),
+            date_added: new Date().toISOString()
+          });
+
+          alert(`✅ Incoming Stock Added!\n\n${to.toUpperCase()}\n${toAmount} → ${newToAmount}\n\nAmount Added: ${amount}`);
+          btn.disabled = false;
+          btn.classList.remove("loading");
+          btn.textContent = "Complete Transfer";
+          window.history.back();
+          return;
+        }
+
+        // Validate stock availability for normal transfers
+        if (fromAmount < amount) {
+          alert(`❌ Insufficient Stock!\n\n${from.toUpperCase()} has ${fromAmount} units\nYou requested ${amount} units`);
+          btn.disabled = false;
+          btn.classList.remove("loading");
+          btn.textContent = "Complete Transfer";
+          return;
+        }
+
+        // Calculate new amounts
+        const newFromAmount = fromAmount - amount;
+        const newToAmount = toAmount + amount;
+
+        // Update product amounts
+        const updates = {};
+        updates[fromField] = newFromAmount;
+        updates[toField] = newToAmount;
+
+        await ref.update(updates);
+
+        // Log the transfer
+        await db.ref("stock_transfers").push({
+          type: "transfer",
+          product_code: product.code,
+          product_name: product.name,
+          from: from,
+          to: to,
+          amount: amount,
+          before_from: fromAmount,
+          after_from: newFromAmount,
+          before_to: toAmount,
+          after_to: newToAmount,
+          timestamp: Date.now(),
+          date_added: new Date().toISOString()
+        });
+
+        // Success message
+        alert(`✅ Transfer Successful!\n\n${from.toUpperCase()}: ${fromAmount} → ${newFromAmount}\n${to.toUpperCase()}: ${toAmount} → ${newToAmount}\n\nAmount Transferred: ${amount}`);
+        
+        btn.disabled = false;
+        btn.classList.remove("loading");
+        btn.textContent = "Complete Transfer";
+        window.history.back();
+
+      } catch (error) {
+        console.error("Transfer error:", error);
+        alert("❌ Error: " + error.message);
+        
+        const btn = document.getElementById("addBtn");
+        btn.disabled = false;
+        btn.classList.remove("loading");
+        btn.textContent = "Complete Transfer";
+      }
     });
 
-    await db.ref("stock_transfers").push({
-      type: "incoming",
-      from: "outsider",
-      to,
-      amount,
-      code: product.code,
-      date: Date.now()
-    });
-
-    return alert(`Added ${amount} to ${to}`);
-  }
-
-  // ❌ normal transfer validation
-  if (fromAmount < amount) {
-    return alert(`Not enough stock in ${from}`);
-  }
-
-  const updates = {};
-  updates[fromField] = fromAmount - amount;
-  updates[toField] = toAmount + amount;
-
-  await ref.update(updates);
-
-  await db.ref("stock_transfers").push({
-    type: "transfer",
-    code: product.code,
-    product_name: product.name,
-    from,
-    to,
-    amount,
-    before_from: fromAmount,
-    after_from: fromAmount - amount,
-    before_to: toAmount,
-    after_to: toAmount + amount,
-    date: Date.now()
-  });
-
-  alert("Transfer successful!");
-  window.history.back();
-});
-
-
- </script>
+  </script>
 </body>
 </html>

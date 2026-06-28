@@ -17,7 +17,6 @@
     <div></div>
   </header>
 
-<img id="qr" alt="QR Code" width="250">
 
   <!-- Removed admin-id input -->
   <input type="text" id="totp-code" placeholder="Enter 6-digit Code" maxlength="6" clss="code" inputmode="numeric" pattern="[0-9]*" />
@@ -55,16 +54,7 @@ auth.onAuthStateChanged((user) => {
 
     const adminId = "Arafat"; // fixed admin name
 
-    // Fetch QR code for this admin
-    fetch(`https://byfu-production-fe07.up.railway.app/totp/send-setup?admin=${adminId}`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) {
-          document.getElementById("qr").src = data.qrImage;
-        } else {
-          alert("Failed to generate QR");
-        }
-      });
+    
 
     // Verify TOTP code
     document.getElementById("verify-btn").addEventListener("click", async () => {
