@@ -124,6 +124,7 @@ margin: 20px;
                   productHistory[code].push({
                     date: p.date,
                     seller: p.nameofseller,
+                    note: p.note,
                     price: prod.price,
                     buyer: p.customerName,
                     qty: prod.qty || 1
@@ -188,16 +189,17 @@ margin: 20px;
               const history = productHistory[product.code] || [];
               const historyHtml = history.map(h => `
                 <li>
-                  <strong>${h.date}</strong> - ${h.price} birr by ${h.seller} (to ${h.buyer}) - Qty: ${h.qty}
+                  
+                ${!h.note ? `<strong>${h.date}</strong> - ${h.price} birr by ${h.seller} (to ${h.buyer}) - Qty: ${h.qty}` : `<strong style="color:red;">${h.qty=0 ?"QABD:" :""} ${h.note} </strong> <strong>${h.date}</strong> - ${h.price} birr by ${h.seller} (to ${h.buyer}) - Qty: ${h.qty}` }
                 </li>`).join('');
       
                 const locationNames = {
-  "outsider": "ከወጪ",          // From Outside
-  "store": "ስቶር",              // Store
-  "suq": "ሱቅ",                 // Market
-  "phoenix_suq": "ፎኒክስ ሱቅ",   // Phoenix Market
-  "incoming": "ገቢ",             // Incoming
-  "outgoing": "ወጪ"              // Outgoing
+                    "outsider": "ከወጪ",          // From Outside
+                    "store": "ስቶር",              // Store
+                    "suq": "ሱቅ",                 // Market
+                    "phoenix_suq": "ፎኒክስ ሱቅ",   // Phoenix Market
+                    "incoming": "ገቢ",             // Incoming
+                    "outgoing": "ወጪ"              // Outgoing
 };
               const transfers = stockTransferHistory[product.code] || [];
               const transferHtml = transfers.map(t => `
