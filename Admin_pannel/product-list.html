@@ -101,20 +101,20 @@ margin: 20px;
               return;
             }
       
-            const [productsSnapshot, purchasesSnapshot, addedSnapshot] = await Promise.all([
+            const [productsSnapshot, purchasesSnapshot, stockTransfersSnapshot] = await Promise.all([
               db.ref("products").once("value"),
               db.ref("purchases").once("value"),
-              db.ref("added_product").once("value")
+              db.ref("stock_transfers").once("value")
             ]);
       
             const products = productsSnapshot.val();
             const purchases = purchasesSnapshot.val();
-            const addedProducts = addedSnapshot.val();
+            const stockTransfers = stockTransfersSnapshot.val();
       
             if (!products) return container.innerHTML = "<p>No products found.</p>";
       
             const productHistory = {};
-            const additionHistory = {};
+            const stockTransferHistory = {};
       
             if (purchases) {
               Object.values(purchases).forEach(p => {
@@ -132,15 +132,19 @@ margin: 20px;
               });
             }
       
-            if (addedProducts) {
-              Object.values(addedProducts).forEach(a => {
-                const code = a.code;
-                if (!additionHistory[code]) additionHistory[code] = [];
-                additionHistory[code].push({
-                  amount: a.amount_added,
-                  location: a.location,
-                  newAmount: a["new-amount"],
-                  date: new Date(a.date_added).toLocaleString()
+            if (stockTransfers) {
+              Object.values(stockTransfers).forEach(transfer => {
+                const code = transfer.product_code;
+                if (!stockTransferHistory[code]) stockTransferHistory[code] = [];
+                stockTransferHistory[code].push({
+                  date: new Date(transfer.date_added).toLocaleString(),
+                 // type: transfer.type,
+                  from: transfer.from,
+                  to: transfer.to,
+                  amount: transfer.amount,
+                  before_amount: transfer.before_amount,
+                  after_amount: transfer.after_amount,
+                  product_name: transfer.product_name
                 });
               });
             }
@@ -187,10 +191,18 @@ margin: 20px;
                   <strong>${h.date}</strong> - ${h.price} birr by ${h.seller} (to ${h.buyer}) - Qty: ${h.qty}
                 </li>`).join('');
       
-              const additions = additionHistory[product.code] || [];
-              const additionHtml = additions.map(a => `
+                const locationNames = {
+  "outsider": "ከወጪ",          // From Outside
+  "store": "ስቶር",              // Store
+  "suq": "ሱቅ",                 // Market
+  "phoenix_suq": "ፎኒክስ ሱቅ",   // Phoenix Market
+  "incoming": "ገቢ",             // Incoming
+  "outgoing": "ወጪ"              // Outgoing
+};
+              const transfers = stockTransferHistory[product.code] || [];
+              const transferHtml = transfers.map(t => `
                 <li>
-                  <strong>${a.date}</strong> - Added ${a.amount} pcs to ${a.location} (Now: ${a.newAmount})
+                  <strong>${t.date}</strong> - From: ${locationNames[t.from] || t.from} → To: ${t.to} | Amount: ${t.amount} pcs | Before: ${t.before_amount}, After: ${t.after_amount}
                 </li>`).join('');
       
                 div.innerHTML = `
@@ -203,8 +215,9 @@ margin: 20px;
                     <p><strong>Phoenix:</strong> ${product.amount_phoenix_suq || 0} pcs</p>
                     <p><strong>የተገዛበት ዋጋ:</strong> ${product.cost || 'N/A'} birr</p>
                     <p><strong>የተሸጠበት ዋጋ:</strong> ${product.selling || 'N/A'} birr</p>
-                    ${historyHtml ? `<p><strong>📦 Purchase History:</strong></p><ul>${historyHtml}</ul>` : '<p><em>No purchase history found.</em></p>'}
-                    ${additionHtml ? `<p><strong>➕ Added Stock:</strong></p><ul>${additionHtml}</ul>` : ''}
+                    ${historyHtml ? `<p style="margin-top:15px;"><strong>📦 የተሸጠ:</strong></p><ul>${historyHtml}</ul>` : '<p><em>No purchase history found.</em></p>'}
+                    ${transferHtml ? `<p style="margin-top:15px;"><strong>📊 የገባ/የወጣ:</strong></p><ul>${transferHtml}</ul>` : ''}
+
 
                     <div class="product-buttons">
                       <button class="edit-btn">✏️ Edit</button>
@@ -219,13 +232,13 @@ margin: 20px;
                 editBtn.addEventListener("click", (e) => {
                   e.stopPropagation();
                   localStorage.setItem("selectedProductFull", JSON.stringify({ key, ...product }));
-                  window.location.href = "edit-product.html"; // <- your product edit page
+                  window.location.href = "edit-product.html";
                 });
 
                 addBtn.addEventListener("click", (e) => {
                   e.stopPropagation();
                   localStorage.setItem("selectedProductFull", JSON.stringify({ key, ...product }));
-                  window.location.href = "add-product.html"; // <- your stock addition page
+                  window.location.href = "add-product.html";
                 });
 
               div.addEventListener("click", () => {
@@ -234,7 +247,7 @@ margin: 20px;
                   ...product,
                   image,
                   purchaseHistory: history,
-                  addedStock: additions
+                  stockTransfers: transfers
                 };
                 localStorage.setItem("selectedProductFull", JSON.stringify(fullData));
                 window.location.href = "display.html";
@@ -251,105 +264,104 @@ margin: 20px;
           document.querySelector(".products").style.visibility = "visible";
           document.querySelector(".products").style.opacity = "1";
         }
-document.getElementById("exportBtn").addEventListener("click", () => {
-  const exportData = [];
 
-  document.querySelectorAll(".product").forEach(div => {
-    const image = div.querySelector("img")?.src || "";
-    const name = div.querySelector("h1")?.textContent || '';
-    const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
-    const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
-    const suq = div.querySelector("p:nth-of-type(3)")?.textContent?.split(":")[1]?.trim() || '';
-    const cost = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
-    const selling = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
+        document.getElementById("exportBtn").addEventListener("click", () => {
+          const exportData = [];
 
-    exportData.push([
-      image,      // image URL
-      name,
-      code,
-      store,
-      suq,
-      cost,
-      selling
-    ]);
-  });
+          document.querySelectorAll(".product").forEach(div => {
+            const image = div.querySelector("img")?.src || "";
+            const name = div.querySelector("h1")?.textContent || '';
+            const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
+            const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
+            const suq = div.querySelector("p:nth-of-type(3)")?.textContent?.split(":")[1]?.trim() || '';
+            const cost = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
+            const selling = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
 
-  const wb = XLSX.utils.book_new();
+            exportData.push([
+              image,
+              name,
+              code,
+              store,
+              suq,
+              cost,
+              selling
+            ]);
+          });
 
-  const sheetData = [
-    ["BYD FURNITURE INVENTORY REPORT"],
-    [`Generated: ${new Date().toLocaleString()}`],
-    [],
-    ["Image", "Product Name", "Code", "Store", "Suq", "Cost Price", "Selling Price"],
-    ...exportData
-  ];
+          const wb = XLSX.utils.book_new();
 
-  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+          const sheetData = [
+            ["BYD FURNITURE INVENTORY REPORT"],
+            [`Generated: ${new Date().toLocaleString()}`],
+            [],
+            ["Image", "Product Name", "Code", "Store", "Suq", "Cost Price", "Selling Price"],
+            ...exportData
+          ];
 
-  // Merge title row
-  ws["!merges"] = [
-    {
-      s: { r: 0, c: 0 },
-      e: { r: 0, c: 6 }
-    }
-  ];
+          const ws = XLSX.utils.aoa_to_sheet(sheetData);
 
-  // Column widths
-  ws["!cols"] = [
-    { wch: 40 }, // image url
-    { wch: 35 }, // product
-    { wch: 15 }, // code
-    { wch: 12 }, // store
-    { wch: 12 }, // suq
-    { wch: 15 }, // cost
-    { wch: 15 }  // selling
-  ];
+          ws["!merges"] = [
+            {
+              s: { r: 0, c: 0 },
+              e: { r: 0, c: 6 }
+            }
+          ];
 
-  XLSX.utils.book_append_sheet(wb, ws, "Inventory");
+          ws["!cols"] = [
+            { wch: 40 },
+            { wch: 35 },
+            { wch: 15 },
+            { wch: 12 },
+            { wch: 12 },
+            { wch: 15 },
+            { wch: 15 }
+          ];
 
-  XLSX.writeFile(
-    wb,
-    `BYD_Inventory_${new Date().toISOString().split("T")[0]}.xlsx`
-  );
-});
+          XLSX.utils.book_append_sheet(wb, ws, "Inventory");
 
-document.getElementById("exportBtng").addEventListener("click", () => {
-  const workbook = XLSX.utils.book_new();
-  const groupMap = {};
+          XLSX.writeFile(
+            wb,
+            `BYD_Inventory_${new Date().toISOString().split("T")[0]}.xlsx`
+          );
+        });
 
-  document.querySelectorAll(".group-content").forEach((groupDiv, index) => {
-    const groupTitle = document.querySelectorAll(".group-title")[index]?.textContent || `Group ${index + 1}`;
-    const products = groupDiv.querySelectorAll(".product");
+        document.getElementById("exportBtng").addEventListener("click", () => {
+          const workbook = XLSX.utils.book_new();
+          const groupMap = {};
 
-    const rows = [];
+          document.querySelectorAll(".group-content").forEach((groupDiv, index) => {
+            const groupTitle = document.querySelectorAll(".group-title")[index]?.textContent || `Group ${index + 1}`;
+            const products = groupDiv.querySelectorAll(".product");
 
-    products.forEach(div => {
-      const name = div.querySelector("h1")?.textContent || '';
-      const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
-      const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
-      const suq = div.querySelector("p:nth-of-type(3)")?.textContent?.split(":")[1]?.trim() || '';
-      const cost = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
-      const selling = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
+            const rows = [];
 
-      rows.push({
-        Name: name,
-        Code: code,
-        Store: store,
-        Suq: suq,
-        "Cost Price": cost,
-        "Selling Price": selling
-      });
-    });
+            products.forEach(div => {
+              const name = div.querySelector("h1")?.textContent || '';
+              const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
+              const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
+              const suq = div.querySelector("p:nth-of-type(3)")?.textContent?.split(":")[1]?.trim() || '';
+              const cost = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
+              const selling = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
 
-    if (rows.length > 0) {
-      const safeSheetName = groupTitle.replace(/[\/\\?\[\]*:]/g, '').slice(0, 31); // max Excel sheet name
-      const sheet = XLSX.utils.json_to_sheet(rows);
-      XLSX.utils.book_append_sheet(workbook, sheet, safeSheetName);
-    }
-  });
+              rows.push({
+                Name: name,
+                Code: code,
+                Store: store,
+                Suq: suq,
+                "Cost Price": cost,
+                "Selling Price": selling
+              });
+            });
 
-  XLSX.writeFile(workbook, "products_by_group.xlsx");
-});
+            if (rows.length > 0) {
+              const safeSheetName = groupTitle.replace(/[\/\\?\[\]*:]/g, '').slice(0, 31);
+              const sheet = XLSX.utils.json_to_sheet(rows);
+              XLSX.utils.book_append_sheet(workbook, sheet, safeSheetName);
+            }
+          });
+
+          XLSX.writeFile(workbook, "products_by_group.xlsx");
+        });
 
       </script>
            
@@ -357,4 +369,3 @@ document.getElementById("exportBtng").addEventListener("click", () => {
   
   </body>
   </html>
-  

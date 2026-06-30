@@ -95,7 +95,9 @@
   .group-title:hover {
     background-color: #ddd;
   }
-  
+  li{
+    margin-top: 0;
+  }
   /* GRID CONTAINER */
   .group-content {
     display: grid;
