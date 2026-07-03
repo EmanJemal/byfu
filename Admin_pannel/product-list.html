@@ -190,7 +190,7 @@ margin: 20px;
               const historyHtml = history.map(h => `
                 <li>
                   
-                ${!h.note ? `<strong>${h.date}</strong> - ${h.price} birr by ${h.seller} (to ${h.buyer}) - Qty: ${h.qty}` : `<strong style="color:red;">${h.qty=0 ?"QABD:" :""} ${h.note} </strong> <strong>${h.date}</strong> - ${h.price} birr by ${h.seller} (to ${h.buyer}) - Qty: ${h.qty}` }
+                ${!h.note ? `<strong>${h.date}</strong> - ${h.price} birr by ${h.seller} (to ${h.buyer}) - Qty: ${h.qty}` : `<strong style="color:red;">${!h.qty ?"QABD:" :""} ${h.note} </strong> <strong>${h.date}</strong> - ${h.price} birr by ${h.seller} (to ${h.buyer}) - Qty: ${h.qty}` }
                 </li>`).join('');
       
                 const locationNames = {

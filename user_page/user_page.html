@@ -63,7 +63,7 @@ auth.onAuthStateChanged((user) => {
     const usersContainer = document.getElementById("usersContainer");
     const loader = document.getElementById("loader");
 
-    function createUserBox(name, product, fullPayment, purchaseData) {
+    function createUserBox(name, product, fullPayment, purchaseDat, qabd) {
       const div = document.createElement("div");
       div.className = "user";
       div.innerHTML = `
@@ -103,14 +103,18 @@ auth.onAuthStateChanged((user) => {
       usersContainer.appendChild(addProduct);
     }
 
-    function createUserBox(name, productNames, fullPayment, purchaseData) {
+    function createUserBox(name, productNames, fullPayment, purchaseData, qabd) {
   const div = document.createElement("div");
   div.className = "user";
+  if(!qabd) {
   div.innerHTML = `
     <h1>${name}</h1>
     <h2>${productNames}</h2>
     <h3>${fullPayment ? "Full Payment" : "Half Payment"}</h2>
   `;
+  }
+  else {"<h3>Qabd</h3>"}
+
 
   div.addEventListener("click", () => {
     localStorage.setItem("selectedPurchase", JSON.stringify(purchaseData));
@@ -161,11 +165,12 @@ db.ref("purchases").once("value").then(snapshot => {
     purchases.forEach(purchase => {
       const name = purchase.customerName || "Unknown";
       const fullPayment = purchase.fullPayment;
+      const qabd = purchase.overallQabd
       const productNames = (purchase.products || [])
         .map(p => p.name || "Unnamed Product")
         .join(", ");
 
-      createUserBox(name, productNames, fullPayment, purchase);
+      createUserBox(name, productNames, fullPayment, purchase, qabd);
     });
   }
 
