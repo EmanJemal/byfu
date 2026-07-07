@@ -347,6 +347,7 @@
             Qty: prod.qty || '',
             Choice: prod.choice || '',
             FullPayment: purchase.fullPayment ? 'Yes' : 'No',
+            Funnel: purchase.funnel || '',
             FullSet: purchase.fullSet ? 'Yes' : 'No',
             MobileBank: purchase.mobileBank ? 'Yes' : 'No'
           });
@@ -380,6 +381,7 @@
           <h2>${purchase.customerName || 'Unknown Customer'}</h2>
           <p><strong>Date:</strong> ${purchase.date || 'N/A'}</p>
           <p><strong>Seller:</strong> ${purchase.nameofseller || 'N/A'}</p>
+          <p><strong>Funnel:</strong> ${purchase.funnel || 'N/A'}</p>
           <p><strong>Full Payment:</strong> ${purchase.fullPayment ? '✅' : '❌'} | 
              <strong>Full Set:</strong> ${purchase.fullSet ? '✅' : '❌'} | 
              <strong>Mobile Bank:</strong> ${purchase.mobileBank ? '✅' : '❌'}</p>
@@ -445,6 +447,7 @@
           ProductCode: transfer.product_code || transfer.code || '',
           ProductName: transfer.product_name || '',
           Date: transfer.date_added || date,
+          Funnel: transfer.funnel || '',
           Amount: transfer.amount || ''
         };
 

@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="sales-detail.css" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins&display=swap" rel="stylesheet" />
   <script src="https://kit.fontawesome.com/a9dbad3c27.js" crossorigin="anonymous"></script>
-  <script src="../common/admincommon.js"></script>
+  <script src="../common/admincommon.j"></script>
 </head>
 <body>
 
@@ -102,6 +102,7 @@
       <th onclick="sortTable(2)" style="cursor:pointer;">Seller ⬍</th>
       <th onclick="sortTable(3)" style="cursor:pointer;">Qty ⬍</th>
       <th onclick="sortTable(5)" style="cursor:pointer;">Total ⬍</th>
+      <th onclick="sortTable(6)" style="cursor:pointer;">Funnel ⬍</th>
     </tr>
   </thead>
   <tbody></tbody>
@@ -138,6 +139,53 @@ auth.onAuthStateChanged((user) => {
   }
 });
 
+// ─── Safe date formatting ──────────────────────────────
+// Turns a purchase's "date" / "timestamp" fields into a display string
+// without ever showing "Invalid Date".
+function formatPurchaseDate(purchase) {
+  const raw = purchase.date;
+
+  if (raw && typeof raw === "string") {
+    const trimmed = raw.trim();
+
+    // 1) Full ISO timestamps (from the "Today" checkbox, e.g. "2025-07-03T...")
+    //    parse fine natively.
+    if (trimmed.includes("T")) {
+      const d = new Date(trimmed);
+      if (!isNaN(d.getTime())) return d.toLocaleDateString();
+    }
+
+    // 2) Manually typed dates like "15/10/2018", "15-10-2018", "3/10/2018",
+    //    "3-10-2018". Always interpreted as DAY/MONTH/YEAR, regardless of
+    //    whether "/" or "-" is used, so both formats work consistently.
+    const match = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (match) {
+      const day = parseInt(match[1], 10);
+      const month = parseInt(match[2], 10);
+      const year = parseInt(match[3], 10);
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        const d = new Date(year, month - 1, day);
+        if (!isNaN(d.getTime())) return d.toLocaleDateString();
+      }
+    }
+
+    // 3) Anything else - let the browser try its best.
+    const d = new Date(trimmed);
+    if (!isNaN(d.getTime())) return d.toLocaleDateString();
+  } else if (raw) {
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) return d.toLocaleDateString();
+  }
+
+  // 4) Fall back to the numeric "timestamp" field.
+  if (purchase.timestamp) {
+    const d = new Date(purchase.timestamp);
+    if (!isNaN(d.getTime())) return d.toLocaleDateString();
+  }
+
+  // 5) Nothing worked - show something readable instead of "Invalid Date".
+  return "N/A";
+}
 
 function loadDashboard() {
   const now = new Date();
@@ -189,7 +237,7 @@ const amount =
       });
 
         if (
-          date.getMonth() === currentMonth &&
+          
           date.getFullYear() === currentYear
         ) {
           monthSales += amount;
@@ -284,11 +332,12 @@ function renderTable(data) {
 
 const row = `
   <tr onclick="openCustomer('${purchase.customerName}')">
-    <td>${new Date(purchase.date || purchase.timestamp ).toLocaleDateString()}</td>
+    <td>${formatPurchaseDate(purchase)}</td>
     <td>${purchase.customerName || ""}</td>
     <td>${purchase.nameofseller || ""}</td>
     <td>${totalQty}</td>
     <td>${totalAmount.toLocaleString()}</td>
+    <td>${purchase.funnel || ""}</td>
   </tr>
 `;
     tbody.innerHTML += row;
@@ -297,7 +346,7 @@ const row = `
 loadDashboard();
 
 function openCustomer(id) {
-  window.location.href = `customer.html?id=${id}`;
+  window.open(`customer.html?id=${id}`, "_blank");
 }
 document.getElementById("searchInput").addEventListener("input", function () {
   const filter = this.value.toLowerCase();

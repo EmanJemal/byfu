@@ -76,11 +76,13 @@
       </div>
 
       <div class="full-set">
-        <h3 style="display: inline-block;">Full Set</h3>
-        <input type="checkbox" id="fullSet" class="checkbox" name="fullSet">
         <h3>Note</h3>
         <div id="note-div">
           <input type="text" class="text-number note-input" placeholder="Note" id="note" />
+        </div>
+          <h3>ኬት ነው የመጡት</h3>
+        <div id="funnel-div">
+          <input type="text" class="text-number note-input" placeholder="Tiktok, instagram" id="funnel" />
         </div>
       </div>
   
@@ -302,16 +304,72 @@ auth.onAuthStateChanged((user) => {
 
     screenshotInputsDiv.addEventListener('input', updateScreenshotPreview);
 
+    // ─── Validation ───────────────────────────────────
+    function validateForm() {
+      const missing = [];
+
+      const customerName = document.getElementById('customerName').value.trim();
+      if (!customerName) missing.push("Customer Name");
+
+      const sellerName = document.getElementById('sifan_or_samhar').value.trim();
+      if (!sellerName) missing.push("sifan_or_samhar");
+
+      if (!selectedProducts.length) {
+        missing.push("At least one product (go back and select products)");
+      } else {
+        selectedProducts.forEach((p, i) => {
+          const qtyInput = document.querySelector(`[name=productQty${i}]`);
+          const amtInput = document.querySelector(`[name=productAmt${i}]`);
+          const qty = qtyInput ? qtyInput.value.trim() : "";
+          const amt = amtInput ? amtInput.value.trim() : "";
+          if (!qty) missing.push(`${p.name} (${p.choice}) - Quantity`);
+          if (!amt) missing.push(`${p.name} (${p.choice}) - Amount`);
+        });
+      }
+
+      const isFull = document.getElementById('fullPayment').checked;
+      if (!isFull) {
+        const qabd = document.getElementById('overallQabd').value.trim();
+        if (!qabd) missing.push("Qabd (Partial Payment) amount");
+      }
+
+      const cash = document.getElementById('cashAmount').value.trim();
+      const checkedBanks = [...document.querySelectorAll('.bankCheck:checked')];
+
+      let bankAmountsMissing = false;
+      checkedBanks.forEach(cb => {
+        const bank = cb.dataset.bank;
+        const input = document.querySelector(`#${bank} input`);
+        if (!input || !input.value.trim()) bankAmountsMissing = true;
+      });
+
+      if (!cash && checkedBanks.length === 0) {
+        missing.push("Cash amount or at least one Mobile Bank payment");
+      }
+      if (bankAmountsMissing) {
+        missing.push("Amount for each checked Mobile Bank");
+      }
+
+      return missing;
+    }
+
     // ─── Submit Handler ────────────────────────────────
     document.getElementById('userForm').addEventListener('submit', (e) => {
       e.preventDefault();
 
+      const missingFields = validateForm();
+      if (missingFields.length > 0) {
+        alert("⚠️ Please fill in the following before submitting:\n\n- " + missingFields.join("\n- "));
+        return;
+      }
+
       const customerName = document.getElementById('customerName').value.trim();
       const note = document.getElementById('note').value.trim();
+      const funnel = document.getElementById('funnel').value.trim();
       const fullPayment = document.getElementById('fullPayment').checked;
       const dube = document.getElementById('dube').value.trim();
       const mobileBank = document.getElementById('mobileBank').checked;
-      const nameofseller = document.getElementById('sifan_or_samhar').value.trim() ; 
+      const nameofseller = document.getElementById('sifan_or_samhar').value.trim();
       const timestamp = Date.now()
       const cash = parseFloat(document.getElementById('cashAmount').value) || 0;
       const overallQabd = parseFloat(document.getElementById('overallQabd').value) || 0;
@@ -395,6 +453,7 @@ document.querySelectorAll(".bankCheck").forEach(cb => {
         dube,
         cash,
         note,
+        funnel,
         overallQabd
       };
 
