@@ -188,14 +188,9 @@
                   </div>
                 `;
 
-                const editBtn = div.querySelector(".edit-btn");
                 const addBtn = div.querySelector(".add-btn");
 
-                editBtn.addEventListener("click", (e) => {
-                  e.stopPropagation();
-                  localStorage.setItem("selectedProductFull", JSON.stringify({ key, ...product }));
-                  window.location.href = "edit-product.html"; // <- your product edit page
-                });
+
 
                 addBtn.addEventListener("click", (e) => {
                   e.stopPropagation();
