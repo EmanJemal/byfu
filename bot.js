@@ -25,6 +25,42 @@ const arafat = [
   { id: process.env.ADMIN_1_CHAT_ID, code: '' }//51
 ];
 
+// ─── Small helpers (added) ──────────────────────────────────────
+// Never log a raw error / raw response object — those can be huge,
+// circular structures (this is what was flooding the Railway logs).
+function logErr(label, err) {
+  console.error(label, err?.message || err);
+}
+
+// Safe date formatter — avoids "Invalid Date" showing up in captions
+function formatDate(value) {
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return 'N/A';
+  return d.toLocaleString();
+}
+
+// Safely send a photo, falling back to text, and never throw/log raw objects
+async function safeSendPhoto(chatId, photo, options) {
+  try {
+    if (photo) {
+      await bot.sendPhoto(chatId, photo, options);
+    } else {
+      await bot.sendMessage(chatId, options.caption || '', {
+        parse_mode: options.parse_mode
+      });
+    }
+  } catch (err) {
+    logErr(`❌ Failed to send photo/message to ${chatId}:`, err);
+    try {
+      await bot.sendMessage(chatId, options.caption || '(message failed to send)', {
+        parse_mode: options.parse_mode
+      });
+    } catch (err2) {
+      logErr(`❌ Fallback message also failed for ${chatId}:`, err2);
+    }
+  }
+}
+
 // ─── CORS Setup ────────────────────────────────────────────────
 const allowedOrigins = [
   'https://byd-kappa.vercel.app', 
@@ -113,6 +149,21 @@ async function findMatchingProductByImage(buffer) {
 
 const purchaseStartTime = Date.now();
 
+// ─── Location display helpers (added, includes Store 72) ───────
+const LOCATION_LABELS = {
+  suq: '🏪 Suq',
+  store: '📦 Store',
+  phoenix_suq: '🏪 Phoenix Suq',
+  store_72: '🏬 Store 72'
+};
+
+const LOCATION_FIELD = {
+  suq: 'amount_suq',
+  store: 'amount_store',
+  phoenix_suq: 'amount_phoenix_suq',
+  store_72: 'amount_store_72'
+};
+
 // ─── Listen for new purchases ─────────────────────────────────────────────
 db.ref('purchases').on('child_added', async (snapshot) => {
   const purchase = snapshot.val();
@@ -120,81 +171,96 @@ db.ref('purchases').on('child_added', async (snapshot) => {
 
   if (!purchase || new Date(purchase.date).getTime() < purchaseStartTime) return;
 
-  const { customerName, date, screenshotIds = [], products = [], dube, nameofseller, mobilebankamt, overallQabd  } = purchase;
+  const {
+    customerName,
+    date,
+    screenshotIds = [],
+    products = [],
+    dube,
+    nameofseller,
+    overallQabd
+  } = purchase;
+
+  // Some older records may use a different key name for this field —
+  // fall back through the possibilities instead of leaving it undefined.
+  const mobilebankamt =
+    purchase.mobilebankamt ??
+    purchase.mobileBankAmount ??
+    purchase.mobileBankAmt ??
+    0;
 
   for (let admin of adminChats) {
     const chatId = admin.id;
-  
+
     for (let p of products) {
-      const productRef = db.ref(`products/${p.id}`);
-  
-      // 🔄 Wait a tiny bit to make sure frontend pushed the update
-      await new Promise(resolve => setTimeout(resolve, 500)); // wait 500ms
-  
-      // ✅ Re-fetch the product to get the latest quantity
-      const productSnap = await db.ref(`products/${p.id}`).once('value');
-      const product = productSnap.val();
-      if (!product) continue;
-  
-      const qty = parseInt(p.qty) || 0;
-      const location = p.choice?.toLowerCase() === 'suq' ? 'amount_suq' : 'amount_store';
-      await new Promise(resolve => setTimeout(resolve, 800)); // wait 800ms
-      const remaining = parseInt(product[location]) || 0;
-  
-      let caption = `🛒 *✅✅✅✅✅ አዲስ ሽያጭ*\n`;
-      caption += `ስም: *${customerName}*\n`;
-      caption += `የእቃ ስም: *${p.name}* (${p.choice})\n`;
-      caption += `ብዛት: *${qty}*\n`;
-      caption += `አጠቃላይ ዱቤ: *${dube || 0} Birr*\n`;
-      caption += `አጠቃላይ ዋጋ: *${p.price}* Birr\n`;
-      caption += `የሻጭ ስም: ${nameofseller}\n`;
-      caption += `በ Mobile Bank የገባ: ${mobilebankamt} ብር\n`;
-  
-      if (overallQabd) caption += `💵 Qabd: *${overallQabd}* Birr\n`;
-      caption += `${p.choice} የቀር : *${remaining}*\n`;
-      caption += `📅 ${new Date(date).toLocaleString()}`;
-  
-      const photo = product.image?.startsWith('AgA') ? product.image : null;
-      if (photo) {
-        await bot.sendPhoto(chatId, photo, {
-          caption,
-          parse_mode: "Markdown"
-        });
-      } else {
-        await bot.sendMessage(chatId, caption, {
-          parse_mode: "Markdown"
-        });
+      try {
+        // 🔄 Wait a tiny bit to make sure frontend pushed the update
+        await new Promise(resolve => setTimeout(resolve, 500));
+
+        // ✅ Re-fetch the product to get the latest quantity
+        const productSnap = await db.ref(`products/${p.id}`).once('value');
+        const product = productSnap.val();
+        if (!product) continue;
+
+        const qty = parseInt(p.qty) || 0;
+        const locationKey = (p.choice || '').toLowerCase();
+        const location = LOCATION_FIELD[locationKey] || 'amount_store';
+
+        await new Promise(resolve => setTimeout(resolve, 800));
+        const remaining = parseInt(product[location]) || 0;
+
+        let caption = `🛒 *✅✅✅✅✅ አዲስ ሽያጭ*\n`;
+        caption += `ስም: *${customerName}*\n`;
+        caption += `የእቃ ስም: *${p.name}* (${p.choice})\n`;
+        caption += `ብዛት: *${qty}*\n`;
+        caption += `አጠቃላይ ዱቤ: *${dube || 0} Birr*\n`;
+        caption += `አጠቃላይ ዋጋ: *${p.price}* Birr\n`;
+        caption += `የሻጭ ስም: ${nameofseller}\n`;
+        caption += `በ Mobile Bank የገባ: ${mobilebankamt} ብር\n`;
+
+        if (overallQabd) caption += `💵 Qabd: *${overallQabd}* Birr\n`;
+        caption += `${p.choice} የቀር : *${remaining}*\n`;
+        caption += `📅 ${formatDate(date)}`;
+
+        const photo = product.image?.startsWith('AgA') ? product.image : null;
+        await safeSendPhoto(chatId, photo, { caption, parse_mode: "Markdown" });
+
+      } catch (err) {
+        logErr(`❌ Failed to process purchase item for product ${p?.id}:`, err);
       }
     }
-  
+
     // Screenshots (same as before)
     for (let ssId of screenshotIds) {
-      const ssSnap = await db.ref(`Screenshot_id/${ssId}`).once('value');
-      const ssData = ssSnap.val();
-      if (ssData?.image?.startsWith("AgA")) {
-        await bot.sendPhoto(chatId, ssData.image, {
-          caption: `🧾 Payment Screenshot (ID: ${ssId})\n👤 *${customerName}*\n📅 ${ssData.date || "Unknown"}`,
-          parse_mode: "Markdown"
-        });
+      try {
+        const ssSnap = await db.ref(`Screenshot_id/${ssId}`).once('value');
+        const ssData = ssSnap.val();
+        if (ssData?.image?.startsWith("AgA")) {
+          await safeSendPhoto(chatId, ssData.image, {
+            caption: `🧾 Payment Screenshot (ID: ${ssId})\n👤 *${customerName}*\n📅 ${ssData.date || "Unknown"}`,
+            parse_mode: "Markdown"
+          });
+        }
+      } catch (err) {
+        logErr(`❌ Failed to send screenshot ${ssId}:`, err);
       }
     }
   }
-  
 
   console.log(`✅ Notified admins about new purchase: ${key}`);
 });
 
 
-// ─── Listen for amount updates ─────────────────────────────────────────────
+// ─── Listen for amount updates (now includes Store 72) ─────────────────
 db.ref('products').on('child_changed', async (snapshot) => {
   const product = snapshot.val();
   const key = snapshot.key;
 
   if (!product) return;
 
-  // Check if 'amount_store' or 'amount_suq' changed
   const changedFields = Object.keys(product);
-  if (!changedFields.includes('amount_store') && !changedFields.includes('amount_suq')) {
+  const watchedFields = ['amount_store', 'amount_suq', 'amount_phoenix_suq', 'amount_store_72'];
+  if (!watchedFields.some(f => changedFields.includes(f))) {
     return; // Not an amount change
   }
 
@@ -211,19 +277,11 @@ db.ref('products').on('child_changed', async (snapshot) => {
     caption += `🏬 Store: *${storeAmount}*\n`;
     caption += `🏪 Suq: *${suqAmount}*\n`;
     caption += `🏪 Phoenix Suq: *${phoenixAmount}*\n`;
-    caption += `📅 ${new Date().toLocaleString()}`;
+    caption += `🏬 Store 72: *${store72Amount}*\n`;
+    caption += `📅 ${formatDate(Date.now())}`;
 
     const photo = product.image?.startsWith('AgA') ? product.image : null;
-    if (photo) {
-      await bot.sendPhoto(chatId, photo, {
-        caption,
-        parse_mode: "Markdown"
-      });
-    } else {
-      await bot.sendMessage(chatId, caption, {
-        parse_mode: "Markdown"
-      });
-    }
+    await safeSendPhoto(chatId, photo, { caption, parse_mode: "Markdown" });
   }
 
   console.log(`✅ Notified admins about amount change: ${key}`);
@@ -234,6 +292,9 @@ db.ref('products').on('child_changed', async (snapshot) => {
 
 // ─── Telegram Bot Setup ────────────────────────────────────────
 const bot = new TelegramBot(TOKEN, { polling: true });
+
+// Catch polling errors instead of letting them dump raw request objects
+bot.on('polling_error', (err) => logErr('❌ Polling error:', err));
 
 // ─── Send Code Endpoint ────────────────────────────────────────
 app.post('/send-code', async (req, res) => {
@@ -270,7 +331,7 @@ app.post('/send-code', async (req, res) => {
     res.json({ success: true });
 
   } catch (err) {
-    console.error("❌ Error in /send-code:", err);
+    logErr("❌ Error in /send-code:", err);
     res.status(500).json({ success: false, error: 'Failed to send messages.' });
   }
 });
@@ -307,7 +368,7 @@ app.post('/verify-code', async (req, res) => {
     res.json({ success: isValid });
 
   } catch (err) {
-    console.error('❌ Error in /verify-code:', err);
+    logErr('❌ Error in /verify-code:', err);
     res.status(500).json({ success: false, message: 'Internal server error.' });
   }
 });
@@ -322,8 +383,6 @@ app.get('/telegram-image/:fileId', async (req, res) => {
   try {
     const file = await bot.getFile(fileId);
 
-    console.log("✅ Telegram returned:", file);
-
     const fileUrl =
       `https://api.telegram.org/file/bot${TOKEN}/${file.file_path}`;
 
@@ -331,8 +390,7 @@ app.get('/telegram-image/:fileId', async (req, res) => {
 
   } catch (err) {
     console.error("❌ BAD FILE ID:", fileId);
-    console.error(err.response?.body || err.message);
-
+    logErr("❌ Telegram getFile error:", err);
     return res.status(404).send("Image not found");
   }
 });
@@ -420,18 +478,18 @@ bot.onText(/\/photo/, async (msg) => {
           fs.unlinkSync(filePath); // optional: remove file after sending
         })
         .catch((err) => {
-          console.error('❌ Error sending photo:', err);
+          logErr('❌ Error sending photo:', err);
           bot.sendMessage(chatId, 'Failed to send image.');
         });
     });
 
     writer.on('error', (err) => {
-      console.error('❌ Error writing image file:', err);
+      logErr('❌ Error writing image file:', err);
       bot.sendMessage(chatId, 'Failed to write image.');
     });
 
   } catch (error) {
-    console.error('❌ Failed to process image:', error);
+    logErr('❌ Failed to process image:', error);
     bot.sendMessage(chatId, 'Something went wrong while fetching the image.');
   }
 });
@@ -485,8 +543,9 @@ function sendEditMenu(chatId, product) {
   5) Store ያለ ፈሬ: ${product.amount_store || 'N/A'}
   6) Suq ያለ ፈሬ: ${product.amount_suq || 'N/A'}
   7) Phoenix Suq ያለ ፈሬ: ${product.amount_phoenix_suq || 'N/A'}
-  8) 🖼️ Image
-  9) ✅ Finish Editing
+  8) Store 72 ያለ ፈሬ: ${product.amount_store_72 || 'N/A'}
+  9) 🖼️ Image
+  10) ✅ Finish Editing
     `.trim();
   
     bot.sendMessage(chatId, menu);
@@ -530,7 +589,7 @@ function sendEditMenu(chatId, product) {
   
       bot.answerCallbackQuery(callbackQuery.id);
       sendEditMenu(chatId, foundProduct);
-      return bot.sendPhoto(chatId, foundProduct.image, { caption: `8) 🖼️ Current Image` });
+      return bot.sendPhoto(chatId, foundProduct.image, { caption: `9) 🖼️ Current Image` });
     }
   
     // ✅ Admin Add Product Button
@@ -548,6 +607,10 @@ function sendEditMenu(chatId, product) {
             [
               { text: '🏪 Suq ➡️ 📦 Store', callback_data: 'transfer_suq_to_store' },
               { text: '📦 Store ➡️ 🏪 Suq', callback_data: 'transfer_store_to_suq' }
+            ],
+            [
+              { text: '🏬 Store 72 ➡️ 📦 Store', callback_data: 'transfer_store72_to_store' },
+              { text: '📦 Store ➡️ 🏬 Store 72', callback_data: 'transfer_store_to_store72' }
             ]
           ]
         }
@@ -587,8 +650,11 @@ function sendEditMenu(chatId, product) {
           inline_keyboard: [
             [
               { text: '🏪 Suq', callback_data: 'add_to_suq' },
-              { text: '📦 Store', callback_data: 'add_to_store' },
-              { text: '🏪 Phoenix Suq', callback_data: 'add_to_phoenix_suq' }
+              { text: '📦 Store', callback_data: 'add_to_store' }
+            ],
+            [
+              { text: '🏪 Phoenix Suq', callback_data: 'add_to_phoenix_suq' },
+              { text: '🏬 Store 72', callback_data: 'add_to_store_72' }
             ],
             [
               { text: '🔁 Transfer', callback_data: 'transfer_stock' }
@@ -599,12 +665,16 @@ function sendEditMenu(chatId, product) {
     }
   
 
-    // ✅ Handle Suq or Store choice
+    // ✅ Handle Suq / Store / Phoenix / Store 72 choice, or a transfer direction
     if (
       data === 'add_to_suq' ||
       data === 'add_to_store' ||
+      data === 'add_to_phoenix_suq' ||
+      data === 'add_to_store_72' ||
       data === 'transfer_suq_to_store' ||
-      data === 'transfer_store_to_suq'
+      data === 'transfer_store_to_suq' ||
+      data === 'transfer_store72_to_store' ||
+      data === 'transfer_store_to_store72'
     ) {
       const session = addProductSessions[chatId];
       if (!session) return;
@@ -620,19 +690,23 @@ function sendEditMenu(chatId, product) {
         else if (data === 'add_to_phoenix_suq') {
           session.location = 'phoenix_suq';
         }
+        else if (data === 'add_to_store_72') {
+          session.location = 'store_72';
+        }
     
       if (data.startsWith('transfer_')) {
-        session.transfer = {
-          from: data === 'transfer_suq_to_store' ? 'suq' : 'store',
-          to: data === 'transfer_suq_to_store' ? 'store' : 'suq'
-        };
+        let from, to;
+        if (data === 'transfer_suq_to_store') { from = 'suq'; to = 'store'; }
+        else if (data === 'transfer_store_to_suq') { from = 'store'; to = 'suq'; }
+        else if (data === 'transfer_store72_to_store') { from = 'store_72'; to = 'store'; }
+        else if (data === 'transfer_store_to_store72') { from = 'store'; to = 'store_72'; }
+
+        session.transfer = { from, to };
         session.step = 'awaiting_transfer_amount';
     
         return bot.sendMessage(
           chatId,
-          `🔁 How many items do you want to transfer from ${
-            session.transfer.from === 'suq' ? '🏪 Suq' : '📦 Store'
-          } to ${session.transfer.to === 'suq' ? '🏪 Suq' : '📦 Store'}?`
+          `🔁 How many items do you want to transfer from ${LOCATION_LABELS[from]} to ${LOCATION_LABELS[to]}?`
         );
       }
     }
@@ -647,7 +721,7 @@ function sendEditMenu(chatId, product) {
   
     if (!session) return;
   
-    // ✅ Transfer flow
+    // ✅ Transfer flow (now supports Store 72 too)
     if (session.step === 'awaiting_transfer_amount') {
       const amount = parseInt(msg.text);
       if (isNaN(amount) || amount <= 0) {
@@ -659,12 +733,14 @@ function sendEditMenu(chatId, product) {
         const snapshot = await productRef.once('value');
         const product = snapshot.val();
     
-        // 🔢 Make sure amounts are numbers
-        const fromAmount = parseInt(session.transfer.from === 'suq' ? product.amount_suq : product.amount_store) || 0;
-        const toAmount = parseInt(session.transfer.to === 'suq' ? product.amount_suq : product.amount_store) || 0;
+        const fromField = LOCATION_FIELD[session.transfer.from];
+        const toField = LOCATION_FIELD[session.transfer.to];
+
+        const fromAmount = parseInt(product[fromField]) || 0;
+        const toAmount = parseInt(product[toField]) || 0;
         
         if (fromAmount < amount) {
-          return bot.sendMessage(chatId, `🚫 Not enough items in ${session.transfer.from === 'suq' ? 'Suq' : 'Store'} to transfer.`);
+          return bot.sendMessage(chatId, `🚫 Not enough items in ${LOCATION_LABELS[session.transfer.from]} to transfer.`);
         }
     
         const newFrom = fromAmount - amount;
@@ -672,25 +748,21 @@ function sendEditMenu(chatId, product) {
     
         // ✅ Update Firebase
         await productRef.update({
-          [`amount_${session.transfer.from}`]: newFrom,
-          [`amount_${session.transfer.to}`]: newTo,
+          [fromField]: newFrom,
+          [toField]: newTo,
         });
     
-        // ✅ Notify user with updated values
-        const storeDisplay = session.transfer.from === 'store' ? newFrom : newTo;
-        const suqDisplay = session.transfer.from === 'suq' ? newFrom : newTo;
-        
         delete addProductSessions[chatId];
     
         return bot.sendMessage(chatId,
-          `✅ Transferred ${amount} items from ${session.transfer.from === 'suq' ? '🏪 Suq' : '📦 Store'} to ${session.transfer.to === 'suq' ? '🏪 Suq' : '📦 Store'}.\n\n` +
-          `📦 Store: ${storeDisplay}\n` +
-          `🏪 Suq: ${suqDisplay}`
+          `✅ Transferred ${amount} items from ${LOCATION_LABELS[session.transfer.from]} to ${LOCATION_LABELS[session.transfer.to]}.\n\n` +
+          `${LOCATION_LABELS[session.transfer.from]}: ${newFrom}\n` +
+          `${LOCATION_LABELS[session.transfer.to]}: ${newTo}`
         );
         
     
       } catch (err) {
-        console.error(err);
+        logErr('❌ Transfer failed:', err);
         return bot.sendMessage(chatId, '❌ Failed to complete the transfer. Please try again.');
       }
     }
@@ -732,6 +804,7 @@ function sendEditMenu(chatId, product) {
   💵 የሚሸጥበት ዋጋ: ${p.selling || 'N/A'}
   🏢 Store ያለ ፈሬ: ${p.amount_store || 0}
   🛍️ Suq ያለ ፈሬ: ${p.amount_suq || 0}
+  🏬 Store 72 ያለ ፈሬ: ${p.amount_store_72 || 0}
         `.trim();
   
         const opts = {
@@ -750,27 +823,23 @@ function sendEditMenu(chatId, product) {
           }
         };
   
-        if (p.image) {
-          await bot.sendPhoto(chatId, p.image, {
-            caption: text,
-            ...opts
-          });
-        } else {
-          await bot.sendMessage(chatId, text, opts);
+        try {
+          if (p.image) {
+            await bot.sendPhoto(chatId, p.image, {
+              caption: text,
+              ...opts
+            });
+          } else {
+            await bot.sendMessage(chatId, text, opts);
+          }
+        } catch (sendErr) {
+          logErr(`❌ Failed to send product ${p.code} in /list:`, sendErr);
         }
       }
   
     } catch (err) {
-        console.error(err);
-        console.error("LIST ERROR:", err);
-
-        bot.sendMessage(
-
-          chatId,
-
-          `❌ Failed to load product list.\n\n${err.message}`
-
-        );
+        logErr("❌ LIST ERROR:", err);
+        bot.sendMessage(chatId, `❌ Failed to load product list.\n\n${err.message}`);
     }
   });
   
@@ -841,7 +910,7 @@ function sendEditMenu(chatId, product) {
       });
   
     } catch (err) {
-      console.error(err);
+      logErr('❌ /specific failed:', err);
       bot.sendMessage(chatId, '❌ Failed to load product categories.');
     }
   });
@@ -877,6 +946,7 @@ function sendEditMenu(chatId, product) {
 🏢 Store: ${p.amount_store || 0}
 🛍️ Suq: ${p.amount_suq || 0}
 🏪 Phoenix Suq: ${p.amount_phoenix_suq || 0}
+🏬 Store 72: ${p.amount_store_72 || 0}
           `.trim();
   
           const opts = {
@@ -891,18 +961,12 @@ function sendEditMenu(chatId, product) {
   
           if (p.image) {
             try {
-              console.log("Product:", p.name);
-              console.log("Image:", p.image);
-
               await bot.sendPhoto(chatId, p.image, {
                 caption: text,
                 ...opts
               });
             } catch (err) {
-              console.error("BAD PRODUCT:", p.name);
-              console.error("BAD IMAGE:", p.image);
-              console.error(err.message);
-
+              logErr(`❌ BAD IMAGE for product ${p.name}:`, err);
               await bot.sendMessage(
                 chatId,
                 `❌ Bad image for product: ${p.name}`
@@ -913,7 +977,7 @@ function sendEditMenu(chatId, product) {
           }
         }
       } catch (err) {
-        console.error(err);
+        logErr('❌ list_prefix failed:', err);
         bot.sendMessage(chatId, '❌ Failed to list products.');
       }
     }
@@ -982,7 +1046,7 @@ function sendEditMenu(chatId, product) {
       }
   
     } catch (err) {
-      console.error(err);
+      logErr('❌ /byorder failed:', err);
       bot.sendMessage(chatId, '❌ Failed to load product codes.');
     }
   });
@@ -1073,7 +1137,7 @@ if (phoenixSession) {
 
   } catch (err) {
 
-    console.error("NEXT PRODUCT PHOTO ERROR:", err);
+    logErr("❌ NEXT PRODUCT PHOTO ERROR:", err);
 
     await bot.sendMessage(
       chatId,
@@ -1159,12 +1223,7 @@ if (addSession && msg.text && !isNaN(msg.text)) {
   console.log('➕ Add Product flow');
   const amountToAdd = parseInt(msg.text);
 
-  const locationMap = {
-    suq: 'amount_suq',
-    store: 'amount_store',
-    phoenix_suq: 'amount_phoenix_suq'
-  };
-  const locationField = locationMap[addSession.location] || 'amount_store';
+  const locationField = LOCATION_FIELD[addSession.location] || 'amount_store';
 
   const current = parseInt(addSession.data[locationField] || '0');
   const newAmount = current + amountToAdd;
@@ -1182,7 +1241,7 @@ if (addSession && msg.text && !isNaN(msg.text)) {
     location: addSession.location
   });
 
-  await bot.sendMessage(chatId, `✅ Updated ${addSession.location.toUpperCase()} quantity.\nNew total: ${newAmount}`);
+  await bot.sendMessage(chatId, `✅ Updated ${LOCATION_LABELS[addSession.location] || addSession.location.toUpperCase()} quantity.\nNew total: ${newAmount}`);
   delete addProductSessions[chatId];
   return;
 }
@@ -1195,7 +1254,7 @@ if (addSession && msg.text && !isNaN(msg.text)) {
         editSession.data[field] = value;
         editSession.step = 'menu';
         sendEditMenu(chatId, editSession.data);
-        bot.sendPhoto(chatId, editSession.data.image, { caption: `8) 🖼️ Current Image` });
+        bot.sendPhoto(chatId, editSession.data.image, { caption: `9) 🖼️ Current Image` });
       };
   
       if (editSession.step === 'awaiting_code' && msg.text) {
@@ -1221,7 +1280,7 @@ if (addSession && msg.text && !isNaN(msg.text)) {
         editSession.step = 'menu';
   
         sendEditMenu(chatId, editSession.data);
-        return bot.sendPhoto(chatId, editSession.data.image, { caption: `8) 🖼️ Current Image` });
+        return bot.sendPhoto(chatId, editSession.data.image, { caption: `9) 🖼️ Current Image` });
       }
   
       if (editSession.step === 'menu' && msg.text) {
@@ -1232,9 +1291,11 @@ if (addSession && msg.text && !isNaN(msg.text)) {
           case '4': editSession.step = 'edit_selling'; return bot.sendMessage(chatId, `✏️ Enter new selling price:`);
           case '5': editSession.step = 'edit_store'; return bot.sendMessage(chatId, `✏️ Enter new store amount:`);
           case '6': editSession.step = 'edit_suq'; return bot.sendMessage(chatId, `✏️ Enter new suq amount:`);
-          case '8': editSession.step = 'edit_image'; return bot.sendMessage(chatId, `📸 Send new photo:`);
+          case '7': editSession.step = 'edit_phoenix'; return bot.sendMessage(chatId, `✏️ Enter new Phoenix Suq amount:`);
+          case '8': editSession.step = 'edit_store72'; return bot.sendMessage(chatId, `✏️ Enter new Store 72 amount:`);
+          case '9': editSession.step = 'edit_image'; return bot.sendMessage(chatId, `📸 Send new photo:`);
   
-          case '9':
+          case '10':
             await db.ref('products/' + editSession.key).update({
               ...editSession.data,
               updatedAt: Date.now()
@@ -1248,6 +1309,8 @@ if (addSession && msg.text && !isNaN(msg.text)) {
   3) የሚሸጥበት ዋጋ: ${editSession.data.selling || 'N/A'}
   4) Store: ${editSession.data.amount_store || 'N/A'}
   5) Suq: ${editSession.data.amount_suq || 'N/A'}
+  6) Phoenix Suq: ${editSession.data.amount_phoenix_suq || 'N/A'}
+  7) Store 72: ${editSession.data.amount_store_72 || 'N/A'}
   👤 Edited by: @${msg.from.username || msg.from.first_name}
             `.trim();
   
@@ -1267,7 +1330,7 @@ if (addSession && msg.text && !isNaN(msg.text)) {
   
           default:
             if (!msg.text.startsWith('/')) {
-              return bot.sendMessage(chatId, '❌ Invalid choice. Type a number from 1 to 7.');
+              return bot.sendMessage(chatId, '❌ Invalid choice. Type a number from 1 to 10.');
             }
             return;
         }
@@ -1279,6 +1342,8 @@ if (addSession && msg.text && !isNaN(msg.text)) {
       if (editSession.step === 'edit_selling' && msg.text) return updateAndReturn('selling', msg.text);
       if (editSession.step === 'edit_store' && msg.text) return updateAndReturn('amount_store', msg.text);
       if (editSession.step === 'edit_suq' && msg.text) return updateAndReturn('amount_suq', msg.text);
+      if (editSession.step === 'edit_phoenix' && msg.text) return updateAndReturn('amount_phoenix_suq', msg.text);
+      if (editSession.step === 'edit_store72' && msg.text) return updateAndReturn('amount_store_72', msg.text);
       if (editSession.step === 'edit_image' && msg.photo) {
         const fileId = msg.photo[msg.photo.length - 1].file_id;
         return updateAndReturn('image', fileId);
@@ -1358,6 +1423,14 @@ if (step === 'awaiting_phoenix_suq' && text) {
   userSession.data.amount_phoenix_suq =
     text.toLowerCase() === 'skip' ? null : text;
 
+  userSession.step = 'awaiting_store_72';
+  return bot.sendMessage(chatId, '🏬 Enter Store 72 amount or Skip:');
+}
+
+if (step === 'awaiting_store_72' && text) {
+  userSession.data.amount_store_72 =
+    text.toLowerCase() === 'skip' ? null : text;
+
   const newRef = db.ref('products').push();
 
   await newRef.set({
@@ -1376,6 +1449,7 @@ if (step === 'awaiting_phoenix_suq' && text) {
 📦 Store: ${userSession.data.amount_store || 'N/A'}
 🏪 Suq: ${userSession.data.amount_suq || 'N/A'}
 🏪 Phoenix Suq: ${userSession.data.amount_phoenix_suq || 'N/A'}
+🏬 Store 72: ${userSession.data.amount_store_72 || 'N/A'}
 👤 From: @${msg.from.username || msg.from.first_name}
   `.trim();
 
@@ -1489,7 +1563,7 @@ bot.onText(/\/help/, (msg) => {
       /cancel - Cancel current operation
 
       ⚙️ *Extra Features*
-      • Add stock /transfer stock via buttons
+      • Add stock / transfer stock via buttons (now including Store 72)
       • Real-time purchase notifications
       • Automatic stock updates
 
@@ -1558,7 +1632,7 @@ bot.onText(/\/fill_phoenix_stock/, async (msg) => {
       await bot.sendMessage(chatId, caption);
     }
   } catch (err) {
-    console.error("PHOTO ERROR:", err);
+    logErr("❌ PHOTO ERROR:", err);
 
     await bot.sendMessage(
       chatId,
