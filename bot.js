@@ -16,7 +16,7 @@ const adminChats = [
   { id: process.env.ADMIN_2_CHAT_ID, code: '' }
 ];
 const tsedi = [
- { id: process.env.ADMIN_3_CHAT_ID, code: '' }//113 si
+ { id: process.env.ADMIN_1_CHAT_ID, code: '' }//113 si
 ];
 const amana = [
   { id: process.env.ADMIN_2_CHAT_ID, code: '' }//58
@@ -204,6 +204,7 @@ db.ref('products').on('child_changed', async (snapshot) => {
     const storeAmount = parseInt(product.amount_store) || 0;
     const suqAmount = parseInt(product.amount_suq) || 0;
     const phoenixAmount = parseInt(product.amount_phoenix_suq) || 0;
+    const store72Amount = parseInt(product.amount_store_72) || 0;
 
     let caption = `📦 *✅ እቃ ብዛት ተስተካክሏል*\n`;
     caption += `የእቃ ስም: *${product.name}*\n`;

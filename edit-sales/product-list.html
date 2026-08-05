@@ -171,33 +171,67 @@
                   <strong>${a.date}</strong> - Added ${a.amount} pcs to ${a.location} (Now: ${a.newAmount})
                 </li>`).join('');
       
-                div.innerHTML = `
-                  <img src="${image}" alt="${product.name}" />
-                  <div class="product-details">
-                    <h1>${product.name || 'Unnamed Product'}</h1>
-                    <p><strong>Code:</strong> ${product.code || 'N/A'}</p>
-                    <p><strong>Store:</strong> ${product.amount_store || 0} pcs</p>
-                    <p><strong>Suq:</strong> ${product.amount_suq || 0} pcs</p>
-                    <p><strong>Phoenix:</strong> ${product.amount_phoenix_suq || 0} pcs</p>
-                    ${historyHtml ? `` : ''}
-                    ${additionHtml ? `` : ''}
+        div.innerHTML = `
+          <img src="${image}" alt="${product.name}" />
+          <div class="product-details">
+            <h1>${product.name || 'Unnamed Product'}</h1>
+            <p><strong>Code:</strong> ${product.code || 'N/A'}</p>
+            <p><strong>Store:</strong> ${product.amount_store || 0} pcs</p>
+            <p><strong>Suq:</strong> ${product.amount_suq || 0} pcs</p>
+            <p><strong>Phoenix:</strong> ${product.amount_phoenix_suq || 0} pcs</p>
+            <p><strong>Store 72:</strong> <span class="store72-value">${product.amount_store_72 || 0}</span> pcs</p>
+            ${historyHtml ? `` : ''}
+            ${additionHtml ? `` : ''}
 
-                    <div class="product-buttons">
-                      <button class="add-btn">➕ Add Product</button>
-                    </div>
-                  </div>
-                `;
+            <div class="product-buttons">
+              <input type="number" class="store72-input" placeholder="Store 72 amount" min="0" />
+              <button class="save-store72-btn">💾 Save</button>
+              <button class="add-btn">➕ Add Product</button>
+            </div>
+          </div>
+        `;
 
-                const addBtn = div.querySelector(".add-btn");
+        const addBtn = div.querySelector(".add-btn");
+        const store72Input = div.querySelector(".store72-input");
+        const saveStore72Btn = div.querySelector(".save-store72-btn");
+        const store72ValueSpan = div.querySelector(".store72-value");
 
+        saveStore72Btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          const value = parseInt(store72Input.value, 10);
 
+          if (isNaN(value) || value < 0) {
+            alert("Please enter a valid number.");
+            return;
+          }
 
-                addBtn.addEventListener("click", (e) => {
-                  e.stopPropagation();
-                  localStorage.setItem("selectedProductFull", JSON.stringify({ key, ...product }));
-                  window.location.href = "add-product.html"; // <- your stock addition page
-                });
+          saveStore72Btn.disabled = true;
+          saveStore72Btn.textContent = "Saving...";
 
+          try {
+            await db.ref(`products/${key}`).update({ amount_store_72: value });
+            store72ValueSpan.textContent = value;
+            store72Input.value = "";
+            saveStore72Btn.textContent = "✅ Saved";
+          } catch (err) {
+            console.error("Failed to save store 72 amount:", err);
+            saveStore72Btn.textContent = "❌ Error";
+          } finally {
+            setTimeout(() => {
+              saveStore72Btn.disabled = false;
+              saveStore72Btn.textContent = "💾 Save";
+            }, 1500);
+          }
+        });
+
+        // Prevent the input/button clicks from triggering the row's own click handler
+        store72Input.addEventListener("click", (e) => e.stopPropagation());
+
+        addBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          localStorage.setItem("selectedProductFull", JSON.stringify({ key, ...product }));
+          window.location.href = "add-product.html";
+        });
               div.addEventListener("click", () => {
                 const fullData = {
                   key,
