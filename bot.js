@@ -16,7 +16,7 @@ const adminChats = [
   { id: process.env.ADMIN_2_CHAT_ID, code: '' }
 ];
 const tsedi = [
- { id: process.env.ADMIN_1_CHAT_ID, code: '' }//113 si
+ { id: process.env.ADMIN_3_CHAT_ID, code: '' }//113 si
 ];
 const amana = [
   { id: process.env.ADMIN_2_CHAT_ID, code: '' }//58
