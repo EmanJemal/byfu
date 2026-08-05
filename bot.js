@@ -1153,49 +1153,38 @@ if (screenshotSession) {
 
   return;
 }
-    // ───── 🏪 Add Product Amount Flow ─────────────────────
-    const addSession = addProductSessions[chatId];
-    if (addSession && msg.text && !isNaN(msg.text)) {
-      console.log('➕ Add Product flow');
-      const amountToAdd = parseInt(msg.text);
+const addSession = addProductSessions[chatId];
+if (addSession && msg.text && !isNaN(msg.text)) {
+  console.log('➕ Add Product flow');
+  const amountToAdd = parseInt(msg.text);
 
-      let location;
+  const locationMap = {
+    suq: 'amount_suq',
+    store: 'amount_store',
+    phoenix_suq: 'amount_phoenix_suq'
+  };
+  const locationField = locationMap[addSession.location] || 'amount_store';
 
-      switch (p.choice?.toLowerCase()) {
-        case 'suq':
-          location = 'amount_suq';
-          break;
+  const current = parseInt(addSession.data[locationField] || '0');
+  const newAmount = current + amountToAdd;
 
-        case 'phoenix suq':
-        case 'phoenix_suq':
-          location = 'amount_phoenix_suq';
-          break;
+  await db.ref(`products/${addSession.key}`).update({
+    [locationField]: newAmount.toString()
+  });
 
-        default:
-          location = 'amount_store';
-      };
+  await db.ref('added_product').push({
+    name: addSession.data.name,
+    code: addSession.data.code,
+    amount_added: amountToAdd,
+    date_added: Date.now(),
+    new_amount: newAmount,
+    location: addSession.location
+  });
 
-      const current = parseInt(addSession.data[locationField] || '0');
-      const newAmount = current + amountToAdd;
-  
-      await db.ref(`products/${addSession.key}`).update({
-        [locationField]: newAmount.toString()
-      });
-  
-      await db.ref('added_product').push({
-        name: addSession.data.name,
-        code: addSession.data.code,
-        amount_added: amountToAdd,
-        date_added: Date.now(),
-        new_amount: newAmount,
-        location: addSession.location
-      });
-  
-      await bot.sendMessage(chatId, `✅ Updated ${addSession.location.toUpperCase()} quantity.\nNew total: ${newAmount}`);
-      delete addProductSessions[chatId];
-      return;
-    }
-  
+  await bot.sendMessage(chatId, `✅ Updated ${addSession.location.toUpperCase()} quantity.\nNew total: ${newAmount}`);
+  delete addProductSessions[chatId];
+  return;
+}
     // ───── ✏️ Edit Product Flow ─────────────────────
     const editSession = editSessions[chatId];
     if (editSession) {
