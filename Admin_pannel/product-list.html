@@ -197,7 +197,8 @@ margin: 20px;
                     "outsider": "ከወጪ",          // From Outside
                     "store": "ስቶር",              // Store
                     "suq": "ሱቅ",                 // Market
-                    "phoenix_suq": "ፎኒክስ ሱቅ",   // Phoenix Market
+                    "phoenix_suq": "ፎኒክስ ሱቅ", 
+                    "store_72" : "የስቶር 72",  // Store 72
                     "incoming": "ገቢ",             // Incoming
                     "outgoing": "ወጪ"              // Outgoing
 };
@@ -215,6 +216,7 @@ margin: 20px;
                     <p><strong>Store:</strong> ${product.amount_store || 0} pcs</p>
                     <p><strong>Suq:</strong> ${product.amount_suq || 0} pcs</p>
                     <p><strong>Phoenix:</strong> ${product.amount_phoenix_suq || 0} pcs</p>
+                    <p><strong>Store 72:</strong> ${product.amount_store_72 || 0} pcs</p>
                     <p><strong>የተገዛበት ዋጋ:</strong> ${product.cost || 'N/A'} birr</p>
                     <p><strong>የተሸጠበት ዋጋ:</strong> ${product.selling || 'N/A'} birr</p>
                     ${historyHtml ? `<p style="margin-top:15px;"><strong>📦 የተሸጠ:</strong></p><ul>${historyHtml}</ul>` : '<p><em>No purchase history found.</em></p>'}
@@ -276,8 +278,10 @@ margin: 20px;
             const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
             const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
             const suq = div.querySelector("p:nth-of-type(3)")?.textContent?.split(":")[1]?.trim() || '';
-            const cost = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
-            const selling = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
+            const store_72 = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
+            const phoenix_suq = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
+            const cost = div.querySelector("p:nth-of-type(6)")?.textContent?.split(":")[1]?.trim() || '';
+            const selling = div.querySelector("p:nth-of-type(7)")?.textContent?.split(":")[1]?.trim() || '';
 
             exportData.push([
               image,
@@ -285,6 +289,8 @@ margin: 20px;
               code,
               store,
               suq,
+              store_72,
+              phoenix_suq,
               cost,
               selling
             ]);
@@ -296,7 +302,7 @@ margin: 20px;
             ["BYD FURNITURE INVENTORY REPORT"],
             [`Generated: ${new Date().toLocaleString()}`],
             [],
-            ["Image", "Product Name", "Code", "Store", "Suq", "Cost Price", "Selling Price"],
+            ["Image", "Product Name", "Code", "Store", "Suq", "Store 72", "Phoenix Suq", "Cost Price", "Selling Price"],
             ...exportData
           ];
 
@@ -342,14 +348,18 @@ margin: 20px;
               const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
               const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
               const suq = div.querySelector("p:nth-of-type(3)")?.textContent?.split(":")[1]?.trim() || '';
-              const cost = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
-              const selling = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
+              const store_72 = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
+              const phoenix_suq = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
+              const cost = div.querySelector("p:nth-of-type(6)")?.textContent?.split(":")[1]?.trim() || '';
+              const selling = div.querySelector("p:nth-of-type(7)")?.textContent?.split(":")[1]?.trim() || '';
 
               rows.push({
                 Name: name,
                 Code: code,
                 Store: store,
                 Suq: suq,
+                "Store 72": store_72,
+                "Phoenix Suq": phoenix_suq,
                 "Cost Price": cost,
                 "Selling Price": selling
               });

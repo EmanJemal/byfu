@@ -25,6 +25,7 @@
     <p><strong>Code:</strong> <span id="productCode"></span></p>
     <p><strong>Store:</strong> <span id="storeQty"></span> pcs</p>
     <p><strong>Suq:</strong> <span id="suqQty"></span> pcs</p>
+    <p><strong>store_72:</strong> <span id="store_72"></span> pcs</p>
     <p><strong>Cost Price:</strong> <span id="costPrice"></span> birr</p>
     <p><strong>Selling Price:</strong> <span id="sellingPrice"></span> birr</p>
 
@@ -51,6 +52,7 @@
       document.getElementById("productCode").textContent = data.code || 'N/A';
       document.getElementById("storeQty").textContent = data.amount_store || 0;
       document.getElementById("suqQty").textContent = data.amount_suq || 0;
+      document.getElementById("store_72").textContent = data.phoneix_72 || 0;
       document.getElementById("costPrice").textContent = data.cost || 'N/A';
       document.getElementById("sellingPrice").textContent = data.selling || 'N/A';
 
