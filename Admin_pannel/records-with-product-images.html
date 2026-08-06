@@ -6,10 +6,12 @@
   <title>User Page</title>
   <link rel="stylesheet" href="../common/header.css">
   <link rel="stylesheet" href="purchase_list.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- ExcelJS + FileSaver: needed for STYLED / formatted .xlsx export (colors, bold headers, borders, column widths) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Poppins&display=swap" rel="stylesheet" />
   <script src="https://kit.fontawesome.com/a9dbad3c27.js" crossorigin="anonymous"></script>
-  <script src="../common/admincommon.js"></script>
+  <script src="../common/dmincommon.js"></script>
 
   <style>
     .tabs {
@@ -128,10 +130,53 @@
     border-radius: 6px;
     cursor: pointer;
     margin-bottom: 20px;
+    margin-right: 10px;
   }
 
   .exportBtn:hover {
     background-color: #980e0e;
+  }
+
+  .export-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+  }
+
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+  }
+
+  .filter-btn {
+    padding: 8px 16px;
+    background-color: #f0f0f0;
+    border: 1px solid #ccc;
+    border-radius: 20px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14px;
+    color: #333;
+    transition: all 0.2s;
+  }
+
+  .filter-btn:hover {
+    background-color: #e0e0e0;
+  }
+
+  .filter-btn.active {
+    background-color: #007bff;
+    border-color: #007bff;
+    color: white;
+  }
+
+  .filter-count {
+    text-align: center;
+    color: #777;
+    font-size: 13px;
+    margin-bottom: 15px;
   }
 
     .transfer-details {
@@ -222,8 +267,8 @@
   
   <!-- Tab Navigation -->
   <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('purchases')">💳 ሽያጭ</button>
-    <button class="tab-btn" onclick="switchTab('transfers')">📦 ገቢ</button>
+    <button class="tab-btn active" onclick="switchTab('purchases', event)">💳 ሽያጭ</button>
+    <button class="tab-btn" onclick="switchTab('transfers', event)">📦 ገቢ</button>
   </div>
 
   <!-- Loader -->
@@ -234,13 +279,24 @@
 
   <!-- Purchases Tab -->
   <div id="purchases" class="tab-content active">
-    <button id="exportPurchasesBtn, .exportBtn" id="exportBtn">⬇️ Export Purchases to Excel</button>
+    <div class="export-buttons">
+      <button id="exportPurchasesBtn" class="exportBtn">⬇️ Export Purchases to Excel</button>
+    </div>
     <div id="purchaseContainer"></div>
   </div>
 
   <!-- Stock Transfers Tab -->
   <div id="transfers" class="tab-content">
-    <button id="exportTransfersBtn">⬇️ Export Transfers to Excel</button>
+    <div class="filter-bar">
+      <button class="filter-btn active" data-filter="all" onclick="setTransferFilter('all')">📋 All</button>
+      <button class="filter-btn" data-filter="incoming" onclick="setTransferFilter('incoming')">📥 From Outsider (In)</button>
+      <button class="filter-btn" data-filter="outgoing" onclick="setTransferFilter('outgoing')">📤 To Outsider (Out)</button>
+    </div>
+    <div class="export-buttons">
+      <button id="exportTransfersBtn" class="exportBtn">⬇️ ሁል ገቢዎችን ወደ Excel ቀይረው</button>
+      <button id="exportFilteredTransfersBtn" class="exportBtn">⬇️ ከውጪ የገቡቱን ወደ Excel ቀይረው</button>
+    </div>
+    <div id="transferFilterCount" class="filter-count"></div>
     <div id="transferContainer"></div>
   </div>
 
@@ -264,13 +320,15 @@
     const auth = firebase.auth();
   
     let allPurchaseRows = [];
-    let allTransferRows = [];
+    let allTransfersRaw = [];   // raw transfer objects, sorted, unfiltered
+    let productMapGlobal = {};
+    let currentTransferFilter = "all"; // 'all' | 'incoming' | 'outgoing'
   
     function hideLoader() {
       document.getElementById("loader").style.display = "none";
     }
 
-    function switchTab(tabName) {
+    function switchTab(tabName, evt) {
       // Hide all tabs
       document.getElementById("purchases").classList.remove("active");
       document.getElementById("transfers").classList.remove("active");
@@ -282,7 +340,8 @@
 
       // Show selected tab and activate button
       document.getElementById(tabName).classList.add("active");
-      event.target.classList.add("active");
+      const e = evt || window.event;
+      if (e && e.target) e.target.classList.add("active");
     }
   
     // Redirect if not logged in
@@ -401,180 +460,308 @@
       });
     }
 
+    // ---------- Stock Transfers: load, filter, render ----------
+
     function loadStockTransfers(transfers, productMap) {
-      const container = document.getElementById("transferContainer");
-      container.innerHTML = ""; // clear before loading
-      allTransferRows = [];
+      productMapGlobal = productMap;
 
-      if (!transfers || Object.keys(transfers).length === 0) {
-        container.innerHTML = "<p style='text-align: center; color: #999; padding: 40px;'>No stock transfers yet</p>";
-        return;
-      }
-
-      // Sort transfers by date (newest first)
-      Object.values(transfers).sort((a, b) => {
+      // Sort transfers by date (newest first) and keep as raw list for filtering
+      allTransfersRaw = Object.values(transfers || {}).sort((a, b) => {
         return new Date(b.timestamp || 0) - new Date(a.timestamp || 0);
-      }).forEach(transfer => {
-        const box = document.createElement("div");
-        box.className = "transfer-box";
+      });
 
-        const isIncoming = transfer.type === "incoming";
-        const typeLabel = isIncoming ? "📥 Incoming Stock" : "🔄 Stock Transfer";
-        const badgeClass = isIncoming ? "incoming" : "transfer";
+      renderTransfers();
+    }
 
-        const date = new Date(transfer.timestamp).toLocaleString();
+    // A transfer counts as "involving the outsider" as the incoming source
+    // or as the outgoing destination.
+    function isFromOutsider(transfer) {
+      return !!(transfer.from && transfer.from.toString().toUpperCase() === "OUTSIDER");
+    }
+    function isToOutsider(transfer) {
+      return !!(transfer.to && transfer.to.toString().toUpperCase() === "OUTSIDER");
+    }
 
-        // Get product image
-        let productImage = '../products/placeholder.jpg';
-        const productCode = transfer.product_code || transfer.code;
-        
-        // Find product by code in productMap
-        for (let key in productMap) {
-          if (productMap[key].code === productCode) {
-            const img = productMap[key].image;
-            if (img) {
-              productImage = img.startsWith('AgA')
-                ? `https://byfu-production-fe07.up.railway.app/telegram-image/${img}`
-                : (img.startsWith('http') ? img : '../products/placeholder.jpg');
-            }
-            break;
+    function filterTransfers(list, filterType) {
+      if (filterType === "incoming") return list.filter(isFromOutsider);
+      if (filterType === "outgoing") return list.filter(isToOutsider);
+      return list; // 'all'
+    }
+
+    function setTransferFilter(filterType) {
+      currentTransferFilter = filterType;
+      document.querySelectorAll(".filter-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.filter === filterType);
+      });
+      renderTransfers();
+    }
+
+    function getProductImageForTransfer(transfer, productMap) {
+      let productImage = '../products/placeholder.jpg';
+      const productCode = transfer.product_code || transfer.code;
+
+      for (let key in productMap) {
+        if (productMap[key].code === productCode) {
+          const img = productMap[key].image;
+          if (img) {
+            productImage = img.startsWith('AgA')
+              ? `https://byfu-production-fe07.up.railway.app/telegram-image/${img}`
+              : (img.startsWith('http') ? img : '../products/placeholder.jpg');
           }
+          break;
         }
+      }
+      return productImage;
+    }
 
-        let detailsHTML = '';
-        let exportRow = {
-          Type: transfer.type === "incoming" ? "Incoming" : "Transfer",
-          ProductCode: transfer.product_code || transfer.code || '',
-          ProductName: transfer.product_name || '',
-          Date: transfer.date_added || date,
-          Funnel: transfer.funnel || '',
-          Amount: transfer.amount || ''
-        };
+    function buildTransferBox(transfer, productMap) {
+      const box = document.createElement("div");
+      box.className = "transfer-box";
 
-        if (isIncoming) {
-          
-          detailsHTML = `
-            <div class="transfer-flow">
-              <span class="location-badge">🚚 ${transfer.from.toUpperCase() === "OUTSIDER" ? "ከውጪ" : transfer.from.toUpperCase()}</span>
-              <span class="arrow">→</span>
-              <span class="location-badge">${transfer.to.toUpperCase() == "SUQ" ? "ወደ BYD" : transfer.to.toUpperCase()}</span>
-              <span class="amount-highlight">+${transfer.amount} units</span>
-            </div>
-            <div class="transfer-details">
-              <div class="detail-row">
-                <strong>ከማስተላለፉ በፊት የነበር ፍሬ:</strong>
-                <span>${transfer.before_amount || 0}</span>
-              </div>
-              <div class="detail-row">
-                <strong>ከተላለፈ ብሃላ ያለ ፍሬ:</strong>
-                <span>${transfer.after_amount || 0}</span>
-              </div>
-            </div>
-          `;
+      const isIncoming = transfer.type === "incoming";
+      const typeLabel = isIncoming ? "📥 Incoming Stock" : "🔄 Stock Transfer";
+      const badgeClass = isIncoming ? "incoming" : "transfer";
 
-          exportRow = {
-            ...exportRow,
-            From: "Outsider",
-            To: transfer.to,
-            BeforeAmount: transfer.before_amount || 0,
-            AfterAmount: transfer.after_amount || 0
-          };
-        } else {
-          detailsHTML = `
-            <div class="transfer-flow">
-              <span class="location-badge">${transfer.from.toUpperCase()}</span>
-              <span class="arrow">→</span>
-              <span class="location-badge">${transfer.to.toUpperCase()}</span>
-              <span class="amount-highlight">${transfer.amount} units</span>
-            </div>
-            <div class="transfer-details">
-              <div class="detail-row">
-                <strong>From (Before):</strong>
-                <span>${transfer.before_from || 0}</span>
-              </div>
-              <div class="detail-row">
-                <strong>From (After):</strong>
-                <span>${transfer.after_from || 0}</span>
-              </div>
-              <div class="detail-row">
-                <strong>To (Before):</strong>
-                <span>${transfer.before_to || 0}</span>
-              </div>
-              <div class="detail-row">
-                <strong>To (After):</strong>
-                <span>${transfer.after_to || 0}</span>
-              </div>
-            </div>
-          `;
+      const date = new Date(transfer.timestamp).toLocaleString();
+      const productImage = getProductImageForTransfer(transfer, productMap);
 
-          exportRow = {
-            ...exportRow,
-            From: transfer.from,
-            To: transfer.to,
-            BeforeFrom: transfer.before_from || 0,
-            AfterFrom: transfer.after_from || 0,
-            BeforeTo: transfer.before_to || 0,
-            AfterTo: transfer.after_to || 0
-          };
-        }
+      let detailsHTML = '';
 
-        box.innerHTML = `
-          <div class="transfer-header">
-            <h3>${typeLabel}</h3>
-            <span class="transfer-badge ${badgeClass}">${transfer.type.toUpperCase()}</span>
+      if (isIncoming) {
+        detailsHTML = `
+          <div class="transfer-flow">
+            <span class="location-badge">🚚 ${transfer.from.toUpperCase() === "OUTSIDER" ? "ከውጪ" : transfer.from.toUpperCase()}</span>
+            <span class="arrow">→</span>
+            <span class="location-badge">${transfer.to.toUpperCase() == "SUQ" ? "ወደ BYD" : transfer.to.toUpperCase()}</span>
+            <span class="amount-highlight">+${transfer.amount} units</span>
           </div>
-          
-          <div class="transfer-content">
-            <div class="transfer-image">
-              <img src="${productImage}" alt="Product" />
+          <div class="transfer-details">
+            <div class="detail-row">
+              <strong>ከማስተላለፉ በፊት የነበር ፍሬ:</strong>
+              <span>${transfer.before_amount || 0}</span>
             </div>
-            
-            <div class="transfer-info">
-              <div class="transfer-details">
-                <div class="detail-row">
-                  <strong class="b">የእቃ ስም:</strong>
-                  <span>${transfer.product_name || 'N/A'}</span>
-                </div>
-                <div class="detail-row">
-                  <strong>ኮድ:</strong>
-                  <span>${transfer.product_code || transfer.code || 'N/A'}</span>
-                </div>
-              </div>
-              ${detailsHTML}
-              <div class="timestamp">
-                📅 ${date}
-              </div>
+            <div class="detail-row">
+              <strong>ከተላለፈ ብሃላ ያለ ፍሬ:</strong>
+              <span>${transfer.after_amount || 0}</span>
             </div>
           </div>
         `;
+      } else {
+        detailsHTML = `
+          <div class="transfer-flow">
+            <span class="location-badge">${transfer.from.toUpperCase()}</span>
+            <span class="arrow">→</span>
+            <span class="location-badge">${transfer.to.toUpperCase()}</span>
+            <span class="amount-highlight">${transfer.amount} units</span>
+          </div>
+          <div class="transfer-details">
+            <div class="detail-row">
+              <strong>From (Before):</strong>
+              <span>${transfer.before_from || 0}</span>
+            </div>
+            <div class="detail-row">
+              <strong>From (After):</strong>
+              <span>${transfer.after_from || 0}</span>
+            </div>
+            <div class="detail-row">
+              <strong>To (Before):</strong>
+              <span>${transfer.before_to || 0}</span>
+            </div>
+            <div class="detail-row">
+              <strong>To (After):</strong>
+              <span>${transfer.after_to || 0}</span>
+            </div>
+          </div>
+        `;
+      }
 
-        container.appendChild(box);
-        allTransferRows.push(exportRow);
+      box.innerHTML = `
+        <div class="transfer-header">
+          <h3>${typeLabel}</h3>
+          <span class="transfer-badge ${badgeClass}">${transfer.type.toUpperCase()}</span>
+        </div>
+        
+        <div class="transfer-content">
+          <div class="transfer-image">
+            <img src="${productImage}" alt="Product" />
+          </div>
+          
+          <div class="transfer-info">
+            <div class="transfer-details">
+              <div class="detail-row">
+                <strong class="b">የእቃ ስም:</strong>
+                <span>${transfer.product_name || 'N/A'}</span>
+              </div>
+              <div class="detail-row">
+                <strong>ኮድ:</strong>
+                <span>${transfer.product_code || transfer.code || 'N/A'}</span>
+              </div>
+            </div>
+            ${detailsHTML}
+            <div class="timestamp">
+              📅 ${date}
+            </div>
+          </div>
+        </div>
+      `;
+
+      return box;
+    }
+
+    function transferToExportRow(transfer) {
+      const date = new Date(transfer.timestamp).toLocaleString();
+      const isIncoming = transfer.type === "incoming";
+
+      let exportRow = {
+        Type: isIncoming ? "Incoming" : "Transfer",
+        ProductCode: transfer.product_code || transfer.code || '',
+        ProductName: transfer.product_name || '',
+        Date: transfer.date_added ? new Date(transfer.date_added).toLocaleString() : date,
+        Funnel: transfer.funnel || '',
+        Amount: transfer.amount || '',
+        From: transfer.from || '',
+        To: transfer.to || ''
+      };
+
+      if (isIncoming) {
+        exportRow = {
+          ...exportRow,
+          BeforeAmount: transfer.before_amount || 0,
+          AfterAmount: transfer.after_amount || 0
+        };
+      } else {
+        exportRow = {
+          ...exportRow,
+          BeforeFrom: transfer.before_from || 0,
+          AfterFrom: transfer.after_from || 0,
+          BeforeTo: transfer.before_to || 0,
+          AfterTo: transfer.after_to || 0
+        };
+      }
+
+      return exportRow;
+    }
+
+    function renderTransfers() {
+      const container = document.getElementById("transferContainer");
+      const countLabel = document.getElementById("transferFilterCount");
+      container.innerHTML = "";
+
+      const filtered = filterTransfers(allTransfersRaw, currentTransferFilter);
+
+      const labels = {
+        all: "transfer(s) total",
+        incoming: "incoming transfer(s) from Outsider",
+        outgoing: "outgoing transfer(s) to Outsider"
+      };
+      countLabel.textContent = `${filtered.length} ${labels[currentTransferFilter]}`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = "<p style='text-align: center; color: #999; padding: 40px;'>No stock transfers to show</p>";
+        return;
+      }
+
+      filtered.forEach(transfer => {
+        container.appendChild(buildTransferBox(transfer, productMapGlobal));
       });
     }
   
+    // ---------- Formatted (styled) Excel export via ExcelJS ----------
+
+    async function exportFormattedExcel(rows, sheetName, fileName) {
+      if (!rows || rows.length === 0) {
+        alert("No data to export.");
+        return;
+      }
+
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "BYD Furniture";
+      workbook.created = new Date();
+
+      const sheet = workbook.addWorksheet(sheetName, {
+        views: [{ state: "frozen", ySplit: 1 }]
+      });
+
+      const headers = Object.keys(rows[0]);
+      sheet.columns = headers.map(h => ({
+        header: h,
+        key: h,
+        width: Math.max(h.length + 4, 14)
+      }));
+
+      rows.forEach(r => sheet.addRow(r));
+
+      // Header row styling
+      const headerRow = sheet.getRow(1);
+      headerRow.height = 22;
+      headerRow.eachCell(cell => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 12 };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF28A745" } };
+        cell.alignment = { vertical: "middle", horizontal: "center" };
+        cell.border = {
+          top: { style: "thin" }, left: { style: "thin" },
+          bottom: { style: "thin" }, right: { style: "thin" }
+        };
+      });
+
+      // Data row styling: light border + zebra striping
+      sheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return;
+        row.eachCell(cell => {
+          cell.border = {
+            top: { style: "thin", color: { argb: "FFE0E0E0" } },
+            left: { style: "thin", color: { argb: "FFE0E0E0" } },
+            bottom: { style: "thin", color: { argb: "FFE0E0E0" } },
+            right: { style: "thin", color: { argb: "FFE0E0E0" } }
+          };
+          cell.alignment = { vertical: "middle" };
+        });
+        if (rowNumber % 2 === 0) {
+          row.eachCell(cell => {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F6F4" } };
+          });
+        }
+      });
+
+      // Auto-fit-ish column widths based on content
+      sheet.columns.forEach(col => {
+        let maxLength = col.header ? col.header.toString().length : 10;
+        col.eachCell({ includeEmpty: true }, cell => {
+          const len = cell.value !== null && cell.value !== undefined ? cell.value.toString().length : 0;
+          if (len > maxLength) maxLength = len;
+        });
+        col.width = Math.min(Math.max(maxLength + 2, 12), 40);
+      });
+
+      // Auto-filter across the header row
+      const lastColLetter = sheet.getColumn(headers.length).letter;
+      sheet.autoFilter = { from: "A1", to: `${lastColLetter}1` };
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      });
+      saveAs(blob, fileName);
+    }
+
     // Export Purchases button
     document.getElementById("exportPurchasesBtn").addEventListener("click", () => {
-      if (allPurchaseRows.length === 0) {
-        alert("No purchases to export.");
-        return;
-      }
-      const ws = XLSX.utils.json_to_sheet(allPurchaseRows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Purchases");
-      XLSX.writeFile(wb, "purchases.xlsx");
+      exportFormattedExcel(allPurchaseRows, "Purchases", "purchases.xlsx");
     });
 
-    // Export Transfers button
+    // Export ALL Transfers button
     document.getElementById("exportTransfersBtn").addEventListener("click", () => {
-      if (allTransferRows.length === 0) {
-        alert("No transfers to export.");
-        return;
-      }
-      const ws = XLSX.utils.json_to_sheet(allTransferRows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Stock Transfers");
-      XLSX.writeFile(wb, "stock_transfers.xlsx");
+      const rows = allTransfersRaw.map(transferToExportRow);
+      exportFormattedExcel(rows, "Stock Transfers", "stock_transfers_all.xlsx");
+    });
+
+    // Export currently FILTERED Transfers button
+    document.getElementById("exportFilteredTransfersBtn").addEventListener("click", () => {
+      const filtered = filterTransfers(allTransfersRaw, currentTransferFilter);
+      const rows = filtered.map(transferToExportRow);
+      const fileSuffix = currentTransferFilter === "all" ? "all" :
+        (currentTransferFilter === "incoming" ? "from_outsider" : "to_outsider");
+      exportFormattedExcel(rows, "Filtered Transfers", `stock_transfers_${fileSuffix}.xlsx`);
     });
   </script>
   
