@@ -186,14 +186,42 @@
         const snap = await ref.once("value");
         const current = snap.val() || {};
 
-        const fromField = `amount_${from}`;
+        const isOutsider = from === "outsider";
         const toField = `amount_${to}`;
-
-        const fromAmount = parseInt(current[fromField]) || 0;
         const toAmount = parseInt(current[toField]) || 0;
+        const newToAmount = toAmount + amount;
 
-        // Handle OUTSIDER (incoming stock)
-        // Validate stock availability for normal transfers
+        if (isOutsider) {
+          // OUTSIDER is not a real stock location — it represents stock
+          // coming in from outside the tracked locations, so there's no
+          // "amount_outsider" field and no sufficiency check to apply.
+          await ref.update({ [toField]: newToAmount });
+
+          await db.ref("stock_transfers").push({
+            type: "transfer",
+            product_code: product.code,
+            product_name: product.name,
+            from: from,
+            to: to,
+            amount: amount,
+            before_to: toAmount,
+            after_to: newToAmount,
+            timestamp: Date.now(),
+            date_added: new Date().toISOString()
+          });
+
+          alert(`✅ Transfer Successful!\n\nOUTSIDER → ${to.toUpperCase()}: ${toAmount} → ${newToAmount}\n\nAmount Transferred: ${amount}`);
+          btn.disabled = false;
+          btn.classList.remove("loading");
+          btn.textContent = "Complete Transfer";
+          window.history.back();
+          return;
+        }
+
+        const fromField = `amount_${from}`;
+        const fromAmount = parseInt(current[fromField]) || 0;
+
+        // Validate stock availability for normal (location-to-location) transfers
         if (fromAmount < amount) {
           alert(`❌ Insufficient Stock!\n\n${from.toUpperCase()} has ${fromAmount} units\nYou requested ${amount} units`);
           btn.disabled = false;
@@ -204,7 +232,6 @@
 
         // Calculate new amounts
         const newFromAmount = fromAmount - amount;
-        const newToAmount = toAmount + amount;
 
         // Update product amounts
         const updates = {};
