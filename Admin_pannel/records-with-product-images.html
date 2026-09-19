@@ -239,6 +239,128 @@
       margin-top: 10px;
     }
 
+    /* ---- Products tab ---- */
+    .product-box {
+      background: white;
+      border-left: 4px solid #007bff;
+      padding: 20px;
+      margin: 15px 0;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .product-content {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    .product-content img {
+      width: 160px;
+      height: 160px;
+      object-fit: cover;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      flex-shrink: 0;
+    }
+
+    .product-fields {
+      flex: 1;
+      min-width: 260px;
+    }
+
+    .stock-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 10px 0;
+    }
+
+    .stock-pill {
+      background-color: #eef4ff;
+      border: 1px solid #cfe0ff;
+      color: #1a4fa0;
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .search-bar {
+      margin-bottom: 15px;
+    }
+
+    .search-bar input {
+      width: 100%;
+      max-width: 400px;
+      padding: 8px 12px;
+      border: 1px solid #ccc;
+      border-radius: 20px;
+      font-size: 14px;
+    }
+
+    /* ---- Screenshot OCR ---- */
+    .image-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .screenshot-entry {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin: 8px;
+      max-width: 480px;
+    }
+    .screenshot-entry .screenshot-img {
+      flex-shrink: 0;
+      width: 160px;
+      height: auto;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .screenshot-ocr {
+      flex: 1;
+      min-width: 180px;
+    }
+    .ocrBtn {
+      padding: 6px 12px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .ocrBtn:hover {
+      background-color: #0056b3;
+    }
+    .ocr-details {
+      font-size: 13px;
+      background: #f9f9f9;
+      border-radius: 6px;
+      padding: 8px;
+      text-align: left;
+    }
+    .ocr-details p {
+      margin: 3px 0;
+    }
+    .ocr-details details summary {
+      cursor: pointer;
+      color: #555;
+    }
+
+    @media (max-width: 480px) {
+      .screenshot-entry {
+        flex-direction: column;
+      }
+      .screenshot-entry .screenshot-img {
+        width: 130px;
+      }
+    }
+
     @media (max-width: 768px) {
       .transfer-content {
         flex-direction: column;
@@ -251,6 +373,15 @@
 
       .transfer-info {
         min-width: 100%;
+      }
+
+      .product-content {
+        flex-direction: column;
+      }
+
+      .product-content img {
+        width: 130px;
+        height: 130px;
       }
     }
   </style>
@@ -269,6 +400,7 @@
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('purchases', event)">💳 ሽያጭ</button>
     <button class="tab-btn" onclick="switchTab('transfers', event)">📦 ገቢ</button>
+    <button class="tab-btn" onclick="switchTab('products', event)">🛋️ ምርቶች</button>
   </div>
 
   <!-- Loader -->
@@ -300,6 +432,18 @@
     <div id="transferContainer"></div>
   </div>
 
+  <!-- Products Tab -->
+  <div id="products" class="tab-content">
+    <div class="search-bar">
+      <input type="text" id="productSearchInput" placeholder="🔍 Search by name or code..." oninput="renderProducts()" />
+    </div>
+    <div class="export-buttons">
+      <button id="exportProductsBtn" class="exportBtn">⬇️ Export Products to Excel</button>
+    </div>
+    <div id="productFilterCount" class="filter-count"></div>
+    <div id="productContainer"></div>
+  </div>
+
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
@@ -318,9 +462,13 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
     const auth = firebase.auth();
+
+    // OCR backend endpoint (Railway) — see ocrScreenshotRoute.js for the server side
+    const OCR_ENDPOINT = "https://byfu-production-fe07.up.railway.app/api/ocr-screenshot";
   
     let allPurchaseRows = [];
     let allTransfersRaw = [];   // raw transfer objects, sorted, unfiltered
+    let allProductsRaw = [];    // raw product objects (with their push-id), unfiltered
     let productMapGlobal = {};
     let currentTransferFilter = "all"; // 'all' | 'incoming' | 'outgoing'
   
@@ -332,6 +480,7 @@
       // Hide all tabs
       document.getElementById("purchases").classList.remove("active");
       document.getElementById("transfers").classList.remove("active");
+      document.getElementById("products").classList.remove("active");
 
       // Remove active from all buttons
       document.querySelectorAll(".tab-btn").forEach(btn => {
@@ -349,7 +498,7 @@
       if (!user) {
         window.location.href = "../loginpage.html";
       } else {
-        loadAllData(); // load both purchases and transfers
+        loadAllData(); // load purchases, transfers, and products
       }
     });
   
@@ -372,6 +521,9 @@
 
         // Load stock transfers with product images
         loadStockTransfers(transfers, productMap);
+
+        // Load full product catalog
+        loadProducts(productMap);
   
         hideLoader();
       } catch (err) {
@@ -390,26 +542,12 @@
         box.className = "purchase-box";
   
         // Build product list
-        const productHTML = (purchase.products || []).map(prod => {
+        const purchaseProducts = purchase.products || [];
+        const productHTML = purchaseProducts.map(prod => {
           const img = productMap[prod.id]?.image || '../products/placeholder.jpg';
           const imageUrl = img.startsWith('AgA') 
             ? `https://byfu-production-fe07.up.railway.app/telegram-image/${img}`
             : (img.startsWith('http') ? img : '../products/placeholder.jpg');
-  
-          allPurchaseRows.push({
-            Customer: purchase.customerName || '',
-            Date: purchase.date || '',
-            Seller: purchase.nameofseller || '',
-            ProductName: prod.name || '',
-            ProductCode: prod.code || '',
-            Price: prod.price || '',
-            Qty: prod.qty || '',
-            Choice: prod.choice || '',
-            FullPayment: purchase.fullPayment ? 'Yes' : 'No',
-            Funnel: purchase.funnel || '',
-            FullSet: purchase.fullSet ? 'Yes' : 'No',
-            MobileBank: purchase.mobileBank ? 'Yes' : 'No'
-          });
   
           return `
             <div class="product-entry">
@@ -426,13 +564,40 @@
             </div>
           `;
         }).join("");
+
+        // One export row per customer/purchase, with all their products combined
+        allPurchaseRows.push({
+          Customer: purchase.customerName || '',
+          Date: purchase.date || '',
+          Seller: purchase.nameofseller || '',
+          Products: purchaseProducts.map(prod => prod.name || '').join(", "),
+          ProductCodes: purchaseProducts.map(prod => prod.code || '').join(", "),
+          TotalQty: purchaseProducts.reduce((sum, prod) => sum + (Number(prod.qty) || 0), 0),
+          TotalPrice: purchaseProducts.reduce((sum, prod) => sum + (Number(prod.price) || 0) * (Number(prod.qty) || 1), 0),
+          Choices: purchaseProducts.map(prod => prod.choice || '').filter(Boolean).join(", "),
+          FullPayment: purchase.fullPayment ? 'Yes' : 'No',
+          Funnel: purchase.funnel || '',
+          FullSet: purchase.fullSet ? 'Yes' : 'No',
+          MobileBank: purchase.mobileBank ? 'Yes' : 'No'
+        });
   
-        // Screenshots
+        // Screenshots (each shown with its OCR'd payment details beside it)
         const screenshots = (purchase.screenshotIds || []).map(id => {
           const code = screenshotMap[id];
           if (!code) return '';
           const src = `https://byfu-production-fe07.up.railway.app/telegram-image/${code.image}`;
-          return `<img src="${src}" class="screenshot-img" alt="screenshot" />`;
+          const cached = code.ocrResult; // set once runOcr() has run for this screenshot
+
+          return `
+            <div class="screenshot-entry">
+              <img src="${src}" class="screenshot-img" alt="screenshot" />
+              <div class="screenshot-ocr" id="ocr-${id}">
+                ${cached
+                  ? renderOcrDetails(cached)
+                  : `<button type="button" class="ocrBtn" onclick="runOcr('${id}','${code.image}')">🔍 Read details</button>`}
+              </div>
+            </div>
+          `;
         }).join("");
   
         // Final purchase box
@@ -458,6 +623,46 @@
   
         container.appendChild(box);
       });
+    }
+
+    // ---------- Screenshot OCR: render + fetch ----------
+
+    function renderOcrDetails(r) {
+      if (!r) return '';
+      return `
+        <div class="ocr-details">
+          ${r.amount ? `<p><strong>Amount:</strong> ${r.amount}</p>` : ''}
+          ${r.sender_name ? `<p><strong>Sender:</strong> ${r.sender_name}</p>` : ''}
+          ${r.receiver_name ? `<p><strong>Receiver:</strong> ${r.receiver_name}</p>` : ''}
+          ${r.bank_name ? `<p><strong>Bank:</strong> ${r.bank_name}</p>` : ''}
+          ${r.transaction_reference ? `<p><strong>Ref:</strong> ${r.transaction_reference}</p>` : ''}
+          ${r.date ? `<p><strong>Date:</strong> ${r.date}</p>` : ''}
+          ${r.raw_text ? `<details><summary>Full text</summary><p>${r.raw_text}</p></details>` : ''}
+        </div>
+      `;
+    }
+
+    async function runOcr(screenshotId, imageCode) {
+      const container = document.getElementById(`ocr-${screenshotId}`);
+      container.innerHTML = "⏳ Reading...";
+      try {
+        const res = await fetch(OCR_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: imageCode })
+        });
+        if (!res.ok) throw new Error(`OCR request failed: ${res.status}`);
+        const data = await res.json();
+
+        container.innerHTML = renderOcrDetails(data.result);
+
+        // Cache the result on the Screenshot_id node so we don't re-run OCR
+        // the next time this page loads.
+        db.ref(`Screenshot_id/${screenshotId}/ocrResult`).set(data.result);
+      } catch (err) {
+        console.error("OCR error:", err);
+        container.innerHTML = `⚠️ Failed to read screenshot <button type="button" class="ocrBtn" onclick="runOcr('${screenshotId}','${imageCode}')">Retry</button>`;
+      }
     }
 
     // ---------- Stock Transfers: load, filter, render ----------
@@ -665,7 +870,202 @@
         container.appendChild(buildTransferBox(transfer, productMapGlobal));
       });
     }
+
+    // ---------- Products: load, search, render ----------
+
+    function resolveProductImage(img) {
+      if (!img) return '../products/placeholder.jpg';
+      if (img.startsWith('AgA')) return `https://byfu-production-fe07.up.railway.app/telegram-image/${img}`;
+      if (img.startsWith('http')) return img;
+      return '../products/placeholder.jpg';
+    }
+
+    function loadProducts(productMap) {
+      // Keep every field, plus the Firebase push-id as "id", sorted newest first
+      allProductsRaw = Object.entries(productMap || {})
+        .map(([id, p]) => ({ id, ...p }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      renderProducts();
+    }
+
+    function buildProductBox(p) {
+      const box = document.createElement("div");
+      box.className = "product-box";
+
+      const imageUrl = resolveProductImage(p.image);
+      const created = p.createdAt ? new Date(p.createdAt).toLocaleString() : 'N/A';
+
+      // Show every stock-location field that exists on this record (schema can vary product to product)
+      const knownStockFields = { amount_store: '🏬 Store', amount_suq: '🏪 Suq', amount_phoenix_suq: '🏪 Phoenix Suq', amount_store_72: '🏬 Store 72' };
+      const stockPills = Object.keys(knownStockFields)
+        .filter(key => p[key] !== undefined)
+        .map(key => `<span class="stock-pill">${knownStockFields[key]}: ${p[key]}</span>`)
+        .join("");
+
+      // Catch any other amount_* fields not in the known list above, so nothing is hidden
+      const extraStockPills = Object.keys(p)
+        .filter(key => key.startsWith('amount_') && !knownStockFields[key])
+        .map(key => `<span class="stock-pill">${key}: ${p[key]}</span>`)
+        .join("");
+
+      box.innerHTML = `
+        <div class="product-content">
+          <img src="${imageUrl}" alt="${p.name || 'product'}" />
+          <div class="product-fields">
+            <div class="detail-row"><strong class="b">Name:</strong><span>${p.name || 'N/A'}</span></div>
+            <div class="detail-row"><strong>Code:</strong><span>${p.code || 'N/A'}</span></div>
+            <div class="detail-row"><strong>Selling Price:</strong><span>${p.selling || 'N/A'} birr</span></div>
+            <div class="detail-row"><strong>Firebase ID:</strong><span>${p.id}</span></div>
+            <div class="detail-row"><strong>Created By:</strong><span>${p.createdBy || 'N/A'}</span></div>
+            <div class="detail-row"><strong>Created At:</strong><span>${created}</span></div>
+            <div class="stock-pills">${stockPills}${extraStockPills}</div>
+          </div>
+        </div>
+      `;
+
+      return box;
+    }
+
+    function productToExportRow(p) {
+      const created = p.createdAt ? new Date(p.createdAt).toLocaleString() : '';
+      return {
+        FirebaseID: p.id,
+        Code: p.code || '',
+        Name: p.name || '',
+        SellingPrice: p.selling || '',
+        AmountStore: p.amount_store ?? '',
+        AmountSuq: p.amount_suq ?? '',
+        AmountPhoenixSuq: p.amount_phoenix_suq ?? '',
+        AmountStore72: p.amount_store_72 ?? '',
+        CreatedBy: p.createdBy || '',
+        CreatedAt: created
+      };
+    }
+
+    function renderProducts() {
+      const container = document.getElementById("productContainer");
+      const countLabel = document.getElementById("productFilterCount");
+      const searchTerm = (document.getElementById("productSearchInput").value || '').trim().toLowerCase();
+      container.innerHTML = "";
+
+      const filtered = !searchTerm ? allProductsRaw : allProductsRaw.filter(p =>
+        (p.name || '').toLowerCase().includes(searchTerm) ||
+        (p.code || '').toLowerCase().includes(searchTerm)
+      );
+
+      countLabel.textContent = `${filtered.length} product(s)`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = "<p style='text-align: center; color: #999; padding: 40px;'>No products to show</p>";
+        return;
+      }
+
+      filtered.forEach(p => container.appendChild(buildProductBox(p)));
+    }
   
+    // ---------- Grouped export: Samhar, then Sifan, then everyone else ----------
+
+    function groupPurchaseRowsBySeller(rows) {
+      const norm = s => (s || '').toString().trim().toLowerCase();
+      const samhar = rows.filter(r => norm(r.Seller) === 'samhar');
+      const sifan = rows.filter(r => norm(r.Seller) === 'sifan');
+      const usedCustomers = new Set([...samhar, ...sifan]);
+      const others = rows.filter(r => !usedCustomers.has(r));
+      return [
+        { label: 'Samhar', rows: samhar },
+        { label: 'Sifan', rows: sifan },
+        { label: 'Others', rows: others }
+      ].filter(g => g.rows.length > 0);
+    }
+
+    async function exportGroupedPurchasesExcel(rows, sheetName, fileName) {
+      if (!rows || rows.length === 0) {
+        alert("No data to export.");
+        return;
+      }
+
+      const groups = groupPurchaseRowsBySeller(rows);
+      const headers = Object.keys(rows[0]);
+
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "BYD Furniture";
+      workbook.created = new Date();
+
+      const sheet = workbook.addWorksheet(sheetName, {
+        views: [{ state: "frozen", ySplit: 1 }]
+      });
+
+      sheet.columns = headers.map(h => ({
+        header: h,
+        key: h,
+        width: Math.max(h.length + 4, 14)
+      }));
+
+      // Header row styling
+      const headerRow = sheet.getRow(1);
+      headerRow.height = 22;
+      headerRow.eachCell(cell => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 12 };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF28A745" } };
+        cell.alignment = { vertical: "middle", horizontal: "center" };
+        cell.border = {
+          top: { style: "thin" }, left: { style: "thin" },
+          bottom: { style: "thin" }, right: { style: "thin" }
+        };
+      });
+
+      groups.forEach((group, groupIndex) => {
+        // Bold group label row (merged across all columns)
+        const labelRow = sheet.addRow([`${group.label} (${group.rows.length})`]);
+        sheet.mergeCells(labelRow.number, 1, labelRow.number, headers.length);
+        labelRow.getCell(1).font = { bold: true, size: 12, color: { argb: "FF1A4FA0" } };
+        labelRow.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEF4FF" } };
+        labelRow.getCell(1).alignment = { vertical: "middle", horizontal: "left" };
+
+        // Data rows for this group, with zebra striping
+        group.rows.forEach((r, i) => {
+          const row = sheet.addRow(r);
+          row.eachCell(cell => {
+            cell.border = {
+              top: { style: "thin", color: { argb: "FFE0E0E0" } },
+              left: { style: "thin", color: { argb: "FFE0E0E0" } },
+              bottom: { style: "thin", color: { argb: "FFE0E0E0" } },
+              right: { style: "thin", color: { argb: "FFE0E0E0" } }
+            };
+            cell.alignment = { vertical: "middle" };
+          });
+          if (i % 2 === 1) {
+            row.eachCell(cell => {
+              cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F6F4" } };
+            });
+          }
+        });
+
+        // 2 empty rows between groups (not after the last one)
+        if (groupIndex < groups.length - 1) {
+          sheet.addRow([]);
+          sheet.addRow([]);
+        }
+      });
+
+      // Auto-fit-ish column widths based on content
+      sheet.columns.forEach(col => {
+        let maxLength = col.header ? col.header.toString().length : 10;
+        col.eachCell({ includeEmpty: true }, cell => {
+          const len = cell.value !== null && cell.value !== undefined ? cell.value.toString().length : 0;
+          if (len > maxLength) maxLength = len;
+        });
+        col.width = Math.min(Math.max(maxLength + 2, 12), 40);
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      });
+      saveAs(blob, fileName);
+    }
+
     // ---------- Formatted (styled) Excel export via ExcelJS ----------
 
     async function exportFormattedExcel(rows, sheetName, fileName) {
@@ -746,7 +1146,7 @@
 
     // Export Purchases button
     document.getElementById("exportPurchasesBtn").addEventListener("click", () => {
-      exportFormattedExcel(allPurchaseRows, "Purchases", "purchases.xlsx");
+      exportGroupedPurchasesExcel(allPurchaseRows, "Purchases", "purchases.xlsx");
     });
 
     // Export ALL Transfers button
@@ -762,6 +1162,12 @@
       const fileSuffix = currentTransferFilter === "all" ? "all" :
         (currentTransferFilter === "incoming" ? "from_outsider" : "to_outsider");
       exportFormattedExcel(rows, "Filtered Transfers", `stock_transfers_${fileSuffix}.xlsx`);
+    });
+
+    // Export Products button
+    document.getElementById("exportProductsBtn").addEventListener("click", () => {
+      const rows = allProductsRaw.map(productToExportRow);
+      exportFormattedExcel(rows, "Products", "products.xlsx");
     });
   </script>
   
