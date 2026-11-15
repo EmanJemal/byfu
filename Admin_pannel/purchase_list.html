@@ -48,9 +48,21 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
     const auth = firebase.auth();
-  
+
     let allExportRows = [];
-  
+    const locationNames = {
+      store: "Store",
+      suq: "Suq",
+      phoenix_suq: "Phoenix",
+      store_72: "Store 72",
+      store_49: "Store 49",
+      bulubula: "Bulubula",
+      store_extra: "Store Extra"
+    };
+
+    function getLocationName(choice) {
+      return locationNames[choice] || choice || "N/A";
+    }
     function hideLoader() {
       document.getElementById("loader").style.display = "none";
     }
@@ -98,7 +110,7 @@
               ProductCode: prod.code || '',
               Price: prod.price || '',
               Qty: prod.qty || '',
-              Choice: prod.choice || '',
+              Choice: getLocationName(prod.choice),
               FullPayment: purchase.fullPayment ? 'Yes' : 'No',
               FullSet: purchase.fullSet ? 'Yes' : 'No',
               MobileBank: purchase.mobileBank ? 'Yes' : 'No'
@@ -113,7 +125,7 @@
                     <p><strong>Code:</strong> ${prod.code}</p>
                     <p><strong>Price:</strong> ${prod.price} birr</p>
                     <p><strong>Qty:</strong> ${prod.qty}</p>
-                    <p><strong>Choice:</strong> ${prod.choice}</p>
+                    <p><strong>Location:</strong> ${getLocationName(prod.choice)}</p>
                   </div>
                 </div>
               </div>

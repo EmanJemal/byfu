@@ -101,6 +101,7 @@
       <th onclick="sortTable(1)" style="cursor:pointer;">Customer Name ⬍</th>
       <th onclick="sortTable(2)" style="cursor:pointer;">Seller ⬍</th>
       <th onclick="sortTable(3)" style="cursor:pointer;">Qty ⬍</th>
+      <th onclick="sortTable(4)" style="cursor:pointer;">Location ⬍</th>
       <th onclick="sortTable(5)" style="cursor:pointer;">Total ⬍</th>
       <th onclick="sortTable(6)" style="cursor:pointer;">Funnel ⬍</th>
     </tr>
@@ -129,7 +130,19 @@
 
       firebase.initializeApp(firebaseConfig);
       const db = firebase.database();
+      const locationNames = {
+        store: "Store",
+        suq: "Suq",
+        phoenix_suq: "Phoenix",
+        store_72: "Store 72",
+        store_49: "Store 49",
+        bulubula: "Bulubula",
+        store_extra: "Store Extra"
+      };
 
+      function getLocationName(choice) {
+        return locationNames[choice] || choice || "N/A";
+      }
     const auth = firebase.auth();
 
 auth.onAuthStateChanged((user) => {
@@ -321,6 +334,7 @@ function renderTable(data) {
 
     let totalQty = 0;
     let totalAmount = 0;
+    const locations = new Set();
 
     Object.values(products).forEach(p => {
       const qty = Number(p.qty || 0);
@@ -328,7 +342,13 @@ function renderTable(data) {
 
       totalQty += qty;
       totalAmount += qty * price;
+
+      if (p.choice) {
+        locations.add(getLocationName(p.choice));
+      }
     });
+
+const locationText = [...locations].join(", ") || "N/A";
 
 const row = `
   <tr onclick="openCustomer('${purchase.customerName}')">
@@ -336,6 +356,7 @@ const row = `
     <td>${purchase.customerName || ""}</td>
     <td>${purchase.nameofseller || ""}</td>
     <td>${totalQty}</td>
+    <td>${locationText}</td>
     <td>${totalAmount.toLocaleString()}</td>
     <td>${purchase.funnel || ""}</td>
   </tr>
@@ -378,7 +399,9 @@ document.getElementById("exportBtn").addEventListener("click", function () {
       Customer: cells[1]?.innerText || "",
       Seller: cells[2]?.innerText || "",
       Qty: cells[3]?.innerText || "",
-      Total: cells[4]?.innerText || ""
+      Location: cells[4]?.innerText || "",
+      Total: cells[5]?.innerText || "",
+      Funnel: cells[6]?.innerText || ""
     });
   });
 

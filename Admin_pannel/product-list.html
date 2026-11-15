@@ -217,6 +217,9 @@ margin: 20px;
                     <p><strong>Suq:</strong> ${product.amount_suq || 0} pcs</p>
                     <p><strong>Phoenix:</strong> ${product.amount_phoenix_suq || 0} pcs</p>
                     <p><strong>Store 72:</strong> ${product.amount_store_72 || 0} pcs</p>
+                    <p><strong>Store 49:</strong> ${product.amount_store_49 || 0} pcs</p>
+                    <p><strong>Bulubula:</strong> ${product.amount_bulubula || 0} pcs</p>
+                    <p><strong>Store Extra:</strong> ${product.amount_store_extra || 0} pcs</p>
                     <p><strong>የተገዛበት ዋጋ:</strong> ${product.cost || 'N/A'} birr</p>
                     <p><strong>የተሸጠበት ዋጋ:</strong> ${product.selling || 'N/A'} birr</p>
                     ${historyHtml ? `<p style="margin-top:15px;"><strong>📦 የተሸጠ:</strong></p><ul>${historyHtml}</ul>` : '<p><em>No purchase history found.</em></p>'}
@@ -227,11 +230,103 @@ margin: 20px;
                       <button class="edit-btn">✏️ Edit</button>
                       <button class="add-btn">➕ Add Product</button>
                     </div>
+
+                    <div class="stock-editor">
+                      <h3>Update New Store Stock</h3>
+
+                      <input
+                        type="number"
+                        class="store-49-input"
+                        min="0"
+                        step="1"
+                        placeholder="Store 49 quantity"
+                        value="${product.amount_store_49}"
+                      />
+
+                      <input
+                        type="number"
+                        class="bulubula-input"
+                        min="0"
+                        step="1"
+                        placeholder="Bulubula quantity"
+                        value="${product.amount_bulubula}"
+                      />
+
+                      <input
+                        type="number"
+                        class="store-extra-input"
+                        min="0"
+                        step="1"
+                        placeholder="Store Extra quantity"
+                        value="${product.amount_store_extra}"
+                      />
+
+                      <button class="save-stock-btn">Save Stock</button>
+                      <p class="stock-message"></p>
+                    </div>
                   </div>
                 `;
 
                 const editBtn = div.querySelector(".edit-btn");
                 const addBtn = div.querySelector(".add-btn");
+                const stockEditor = div.querySelector(".stock-editor");
+                const saveStockBtn = div.querySelector(".save-stock-btn");
+
+                stockEditor.addEventListener("click", e => {
+                  e.stopPropagation();
+                });
+
+                saveStockBtn.addEventListener("click", async (e) => {
+                  e.stopPropagation();
+
+                  const store49 = div.querySelector(".store-49-input").value;
+                  const bulubula = div.querySelector(".bulubula-input").value;
+                  const storeExtra = div.querySelector(".store-extra-input").value;
+
+                  const values = [store49, bulubula, storeExtra];
+
+                  if (values.some(v => v.trim() === "" || !Number.isInteger(Number(v)) || Number(v) < 0)) {
+                    alert("Please enter valid non-negative whole numbers for all three stores.");
+                    return;
+                  }
+
+                  const newStock = {
+                    amount_store_49: Number(store49),
+                    amount_bulubula: Number(bulubula),
+                    amount_store_extra: Number(storeExtra)
+                  };
+
+                  try {
+                    saveStockBtn.disabled = true;
+                    saveStockBtn.textContent = "Saving...";
+
+                    await db.ref("products/" + key).update(newStock);
+
+                    Object.assign(product, newStock);
+
+                    div.querySelector(".stock-message").textContent = "Stock updated successfully!";
+                    div.querySelector(".stock-message").style.color = "green";
+
+                    div.querySelectorAll(".product-details > p").forEach(p => {
+                      if (p.textContent.startsWith("Store 49:")) {
+                        p.innerHTML = `<strong>Store 49:</strong> ${newStock.amount_store_49} pcs`;
+                      }
+                      if (p.textContent.startsWith("Bulubula:")) {
+                        p.innerHTML = `<strong>Bulubula:</strong> ${newStock.amount_bulubula} pcs`;
+                      }
+                      if (p.textContent.startsWith("Store Extra:")) {
+                        p.innerHTML = `<strong>Store Extra:</strong> ${newStock.amount_store_extra} pcs`;
+                      }
+                    });
+
+                  } catch (error) {
+                    console.error("Stock update failed:", error);
+                    alert("Could not update stock. Please try again.");
+                  } finally {
+                    saveStockBtn.disabled = false;
+                    saveStockBtn.textContent = "Save Stock";
+                  }
+                });
 
                 editBtn.addEventListener("click", (e) => {
                   e.stopPropagation();

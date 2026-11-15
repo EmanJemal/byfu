@@ -76,10 +76,25 @@
     <input type="number" id="selling" />
 
     <label>Store Amount</label>
-    <input type="number" id="amount_store" />
+    <input type="number" id="amount_store" min="0" />
 
     <label>Suq Amount</label>
-    <input type="number" id="amount_suq" />
+    <input type="number" id="amount_suq" min="0" />
+
+    <label>Phoenix Amount</label>
+    <input type="number" id="amount_phoenix_suq" min="0" />
+
+    <label>Store 72 Amount</label>
+    <input type="number" id="amount_store_72" min="0" />
+
+    <label>Store 49 Amount</label>
+    <input type="number" id="amount_store_49" min="0" />
+
+    <label>Bulubula Amount</label>
+    <input type="number" id="amount_bulubula" min="0" />
+
+    <label>Store Extra Amount</label>
+    <input type="number" id="amount_store_extra" min="0" />
 
     <button id="saveBtn">Save Changes</button>
   </div>
@@ -103,8 +118,77 @@
               });
               return;
             }})
-    const product = JSON.parse(localStorage.getItem("selectedProductFull"));
+      const product = JSON.parse(localStorage.getItem("selectedProductFull"));
 
+        if (!product) {
+          alert("No product selected.");
+          window.history.back();
+        } else {
+
+          // Pre-fill product information
+          document.getElementById("name").value = product.name || "";
+          document.getElementById("code").value = product.code || "";
+          document.getElementById("cost").value = product.cost || "";
+          document.getElementById("selling").value = product.selling || "";
+
+          // Pre-fill all seven storage quantities
+          const locations = [
+            "store",
+            "suq",
+            "phoenix_suq",
+            "store_72",
+            "store_49",
+            "bulubula",
+            "store_extra"
+          ];
+
+          locations.forEach(location => {
+            document.getElementById("amount_" + location).value =
+              product["amount_" + location] || 0;
+          });
+
+          // Save changes
+          document.getElementById("saveBtn").addEventListener("click", async () => {
+
+            const updates = {
+              name: document.getElementById("name").value.trim(),
+              cost: document.getElementById("cost").value,
+              selling: document.getElementById("selling").value
+            };
+
+            for (const location of locations) {
+              const value = document.getElementById("amount_" + location).value;
+
+              if (value.trim() === "" || !Number.isInteger(Number(value)) || Number(value) < 0) {
+                alert("Please enter valid non-negative whole numbers for all stock quantities.");
+                return;
+              }
+
+              updates["amount_" + location] = Number(value);
+            }
+
+            const btn = document.getElementById("saveBtn");
+
+            try {
+              btn.disabled = true;
+              btn.textContent = "Saving...";
+
+              await db.ref("products/" + product.key).update(updates);
+
+              alert("Product updated successfully!");
+
+              window.history.back();
+
+            } catch (error) {
+              console.error(error);
+              alert("Failed to update product: " + error.message);
+
+            } finally {
+              btn.disabled = false;
+              btn.textContent = "Save Changes";
+            }
+          });
+        }
     // Pre-fill input values
     document.getElementById("name").value = product.name || "";
     document.getElementById("code").value = product.code || "";

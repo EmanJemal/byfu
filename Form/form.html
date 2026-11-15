@@ -242,12 +242,21 @@ auth.onAuthStateChanged((user) => {
               ? productData.image
               : "../products/placeholder.jpg");
 
+              const storeNames = {
+                store: "Store",
+                suq: "Suq",
+                phoenix_suq: "Phoenix",
+                store_72: "Store 72",
+                store_49: "Store 49",
+                bulbula: "Bulubula",
+                store_extra: "Store Extra"
+              };
         const productDiv = document.createElement('div');
         productDiv.classList.add('product');
         productDiv.innerHTML = `
           <div class="Qabd">
             <img src="${image}" alt="${p.name}" />
-            <h3>${p.name} (${p.choice})</h3>
+            <h3>${p.name} (${storeNames[p.choice] || p.choice})</h3>
             <input type="number" class="text-number" name="productQty${index}" placeholder="Quantity" required>
           </div>
           <div class="amt">
@@ -472,22 +481,34 @@ if (productKey) {
 
   let field;
 
-  switch (choice) {
-    case 'suq':
-      field = 'amount_suq';
-      break;
+      switch (choice) {
+        case 'suq':
+          field = 'amount_suq';
+          break;
 
-    case 'store_72':
-      field = 'amount_store_72';
-      break;
+        case 'store_72':
+          field = 'amount_store_72';
+          break;
 
-    case 'phoenix_suq':
-      field = 'amount_phoenix_suq';
-      break;
+        case 'phoenix_suq':
+          field = 'amount_phoenix_suq';
+          break;
 
-    default:
-      field = 'amount_store';
-  }
+        case 'store_49':
+          field = 'amount_store_49';
+          break;
+
+        case 'bulubula':
+          field = 'amount_bulubula';
+          break;
+
+        case 'store_extra':
+          field = 'amount_store_extra';
+          break;
+
+        default:
+          field = 'amount_store';
+      }
 
   const currentQty = parseInt(product[field] || 0);
   const newQty = Math.max(0, currentQty - parseInt(qty));

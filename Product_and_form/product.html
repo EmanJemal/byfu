@@ -131,6 +131,7 @@ auth.onAuthStateChanged((user) => {
             <img src="${image}" alt="${product.name}" />
             <h1>${product.name || 'No Name'}\n${product.code}</h1>
             <div class="choices">
+
               <div class="choice store" data-choice="store" data-id="${key}">
                 <h2>Store</h2>
                 <h2>${product.amount_store || 0} Pcs</h2>
@@ -150,6 +151,22 @@ auth.onAuthStateChanged((user) => {
                 <h2>Store 72</h2>
                 <h2>${product.amount_store_72 || 0} Pcs</h2>
               </div>
+
+              <div class="choice store-49" data-choice="store_49" data-id="${key}">
+                <h2>Store 49</h2>
+                <h2>${product.amount_store_49 || 0} Pcs</h2>
+              </div>
+
+              <div class="choice bulbula" data-choice="bulubula" data-id="${key}">
+                <h2>Bulubula</h2>
+                <h2>${product.amount_bulubula || 0} Pcs</h2>
+              </div>
+
+              <div class="choice store-extra" data-choice="store_extra" data-id="${key}">
+                <h2>Store Extra</h2>
+                <h2>${product.amount_store_extra || 0} Pcs</h2>
+              </div>
+
             </div>
           `;
   
@@ -157,7 +174,19 @@ auth.onAuthStateChanged((user) => {
             choiceBtn.addEventListener('click', (e) => {
               e.stopPropagation();
               div.classList.add("product-clicked");
-              choiceBtn.classList.toggle('selected');
+              div.querySelectorAll('.choice').forEach(choiceBtn => {
+                choiceBtn.addEventListener('click', (e) => {
+                  e.stopPropagation();
+
+                  div.classList.add("product-clicked");
+
+                  div.querySelectorAll('.choice').forEach(choice => {
+                    choice.classList.remove('selected');
+                  });
+
+                  choiceBtn.classList.add('selected');
+                });
+              });
             });
           });
           hideLoader()

@@ -23,9 +23,15 @@
     <img id="productImage" class="product-image" src="" alt="Product Image">
     <h1 id="productName"></h1>
     <p><strong>Code:</strong> <span id="productCode"></span></p>
-    <p><strong>Store:</strong> <span id="storeQty"></span> pcs</p>
-    <p><strong>Suq:</strong> <span id="suqQty"></span> pcs</p>
-    <p><strong>store_72:</strong> <span id="store_72"></span> pcs</p>
+      <div class="stock-details">
+      <p><strong>Store:</strong> <span id="storeQty"></span> pcs</p>
+      <p><strong>Suq:</strong> <span id="suqQty"></span> pcs</p>
+      <p><strong>Phoenix:</strong> <span id="phoenixQty"></span> pcs</p>
+      <p><strong>Store 72:</strong> <span id="store72Qty"></span> pcs</p>
+      <p><strong>Store 49:</strong> <span id="store49Qty"></span> pcs</p>
+      <p><strong>Bulubula:</strong> <span id="bulubulaQty"></span> pcs</p>
+      <p><strong>Store Extra:</strong> <span id="storeExtraQty"></span> pcs</p>
+    </div>
     <p><strong>Cost Price:</strong> <span id="costPrice"></span> birr</p>
     <p><strong>Selling Price:</strong> <span id="sellingPrice"></span> birr</p>
 
@@ -52,7 +58,11 @@
       document.getElementById("productCode").textContent = data.code || 'N/A';
       document.getElementById("storeQty").textContent = data.amount_store || 0;
       document.getElementById("suqQty").textContent = data.amount_suq || 0;
-      document.getElementById("store_72").textContent = data.phoneix_72 || 0;
+      document.getElementById("phoenixQty").textContent = data.amount_phoenix_suq || 0;
+      document.getElementById("store72Qty").textContent = data.amount_store_72 || 0;
+      document.getElementById("store49Qty").textContent = data.amount_store_49 || 0;
+      document.getElementById("bulubulaQty").textContent = data.amount_bulubula || 0;
+      document.getElementById("storeExtraQty").textContent = data.amount_store_extra || 0;
       document.getElementById("costPrice").textContent = data.cost || 'N/A';
       document.getElementById("sellingPrice").textContent = data.selling || 'N/A';
 

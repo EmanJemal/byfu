@@ -135,6 +135,76 @@
     transition: opacity 0.3s ease;
   }
   
+/* New Store Stock Editor */
+.stock-editor {
+  margin-top: 18px;
+  padding: 18px;
+  background: #f7f7f7;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stock-editor h3 {
+  margin: 0 0 5px;
+  font-family: 'Poppins', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: #222;
+}
+
+.stock-editor input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #d5d5d5;
+  border-radius: 8px;
+  background: #fff;
+  font-family: 'Poppins', sans-serif;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.stock-editor input:focus {
+  border-color: #d91717;
+  box-shadow: 0 0 0 3px rgba(217, 23, 23, 0.1);
+}
+
+.stock-editor .save-stock-btn {
+  width: 100%;
+  padding: 12px;
+  background: #d91717;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-family: 'Poppins', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.stock-editor .save-stock-btn:hover {
+  background: #b91010;
+  transform: translateY(-1px);
+}
+
+.stock-editor .save-stock-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.stock-message {
+  margin: 0;
+  font-family: 'Poppins', sans-serif;
+  font-size: 13px;
+  text-align: center;
+}
+
   /* OPTIONAL: Make single column on small screens */
   @media (max-width: 420px) {
     .group-content {
