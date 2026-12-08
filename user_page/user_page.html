@@ -63,13 +63,14 @@ auth.onAuthStateChanged((user) => {
     const usersContainer = document.getElementById("usersContainer");
     const loader = document.getElementById("loader");
 
-    function createUserBox(name, product, fullPayment, purchaseDat, qabd) {
+    function createUserBox(name, product, fullPayment, purchaseDat, qabd, date) {
       const div = document.createElement("div");
       div.className = "user";
       div.innerHTML = `
         <h1>${name}</h1>
-        <h2>${product}</h2>
-        <h3>${fullPayment ? "Full Payment" : "Half Payment"}</h2>
+        <h2>${productNames}</h2>
+                <h3>${date}</h3>
+        <!-- <h3>${fullPayment ? "Full Payment" : "Half Payment"}</h2> -->
       `;
 
       // 👉 Log full purchase data on click
@@ -103,23 +104,24 @@ auth.onAuthStateChanged((user) => {
       usersContainer.appendChild(addProduct);
     }
 
-    function createUserBox(name, productNames, fullPayment, purchaseData, qabd) {
-  const div = document.createElement("div");
-  div.className = "user";
-  if(!qabd) {
-  div.innerHTML = `
-    <h1>${name}</h1>
-    <h2>${productNames}</h2>
-    <h3>${fullPayment ? "Full Payment" : "Half Payment"}</h2>
-  `;
-  }
-  else {"<h3>Qabd</h3>"}
+    function createUserBox  (name, productNames, fullPayment, purchaseData, qabd, date) {
+          const div = document.createElement("div");
+          div.className = "user";
+          if(!qabd) {
+          div.innerHTML = `
+            <h1>${name}</h1>
+            <h2>${productNames}</h2>
+                    <h3>${date}</h3>
+           <!-- <h3>${fullPayment ? "Full Payment" : "Half Payment"}</h2> -->
+          `;
+          }
+          else {"<h3>Qabd</h3>"}
 
 
-  div.addEventListener("click", () => {
-    localStorage.setItem("selectedPurchase", JSON.stringify(purchaseData));
-    window.location.href = "../client/client.html";
-  });
+          div.addEventListener("click", () => {
+            localStorage.setItem("selectedPurchase", JSON.stringify(purchaseData));
+            window.location.href = "../client/client.html";
+          });
 
   usersContainer.appendChild(div);
 }
@@ -153,24 +155,39 @@ db.ref("purchases").once("value").then(snapshot => {
   if (!data) {
     createAddButtons();
   } else {
-    const purchases = Object.entries(data)
-      .map(([key, purchase]) => ({
-        ...purchase,
-        key
-      }))
-      .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
+      // Turn the stored date into a number safely
+function toTime(d) {
+  if (!d) return 0;
+
+  // dd/mm/yyyy, dd-mm-yyyy or dd.mm.yyyy (checked first so it isn't misread as mm/dd)
+  const m = String(d).match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1]).getTime();
+
+  // ISO and other formats the browser understands (2026-11-03, etc.)
+  const t = new Date(d).getTime();
+  return isNaN(t) ? 0 : t;
+}
+
+const purchases = Object.entries(data)
+  .map(([key, purchase]) => ({ ...purchase, key }))
+  .sort((a, b) =>
+    (toTime(b.date) - toTime(a.date)) ||   // newest date first
+    (a.key < b.key ? 1 : -1)               // same day: newest entry first
+  );
 
     createAddButtons();
 
     purchases.forEach(purchase => {
       const name = purchase.customerName || "Unknown";
+      const date = purchase.date || "Unknown Date";
       const fullPayment = purchase.fullPayment;
       const qabd = purchase.overallQabd
       const productNames = (purchase.products || [])
         .map(p => p.name || "Unnamed Product")
         .join(", ");
 
-      createUserBox(name, productNames, fullPayment, purchase, qabd);
+      createUserBox(name, productNames, fullPayment, purchase, qabd, date);
     });
   }
 

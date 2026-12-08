@@ -803,21 +803,14 @@
           </div>
           <div class="transfer-details">
             <div class="detail-row">
-              <strong>From (Before):</strong>
-              <span>${transfer.before_from || 0}</span>
+              <strong>በፊት ከነበረበት:</strong>
+              <span>${transfer.before_from || 0} <i class="fa-solid fa-arrow-right-long"></i> ${transfer.after_from || 0}</span>
             </div>
             <div class="detail-row">
-              <strong>From (After):</strong>
-              <span>${transfer.after_from || 0}</span>
+              <strong>አሁን ካለበት:</strong>
+              <span>${transfer.before_to || 0} <i class="fa-solid fa-arrow-right-long"></i> ${transfer.after_to || 0}</span>
             </div>
-            <div class="detail-row">
-              <strong>To (Before):</strong>
-              <span>${transfer.before_to || 0}</span>
-            </div>
-            <div class="detail-row">
-              <strong>To (After):</strong>
-              <span>${transfer.after_to || 0}</span>
-            </div>
+
           </div>
         `;
       }
@@ -842,6 +835,10 @@
               <div class="detail-row">
                 <strong>ኮድ:</strong>
                 <span>${transfer.product_code || transfer.code || 'N/A'}</span>
+              </div>
+              <div class="detail-row">
+                <strong>${transfer.note ? "Note:" : ""}</strong>
+                <span>${transfer.note || ''}</span>
               </div>
             </div>
             ${detailsHTML}
@@ -872,7 +869,7 @@ function transferToExportRow(transfer) {
     : withChange(transfer.to, transfer.before_to, transfer.after_to);
 
   return {
-    Type: isIncoming ? "Incoming" : "Transfer",
+    Note: transfer.note || '',
     ProductCode: transfer.product_code || transfer.code || '',
     ProductName: transfer.product_name || '',
     Date: transfer.date_added ? new Date(transfer.date_added).toLocaleString() : date,
