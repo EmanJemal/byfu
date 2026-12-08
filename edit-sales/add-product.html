@@ -36,7 +36,7 @@
       color: #555;
     }
 
-    input, select {
+    input, select, textarea {
       width: 100%;
       padding: 10px;
       margin-top: 5px;
@@ -44,9 +44,15 @@
       border-radius: 6px;
       font-size: 14px;
       box-sizing: border-box;
+      font-family: inherit;
     }
 
-    input:focus, select:focus {
+    textarea {
+      min-height: 90px;
+      resize: vertical;
+    }
+
+    input:focus, select:focus, textarea:focus {
       outline: none;
       border-color: #28a745;
       box-shadow: 0 0 5px rgba(40, 167, 69, 0.3);
@@ -127,6 +133,9 @@
     <label>Amount to Transfer</label>
     <input type="number" id="amount" min="1" placeholder="Enter amount" />
 
+    <label for="note">Note (Optional)</label>
+    <textarea id="note" placeholder="Add a note about this transfer..."></textarea>
+
     <button id="addBtn">Complete Transfer</button>
   </div>
 
@@ -134,13 +143,16 @@
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
   <script>
+
     const firebaseConfig = {
       apiKey: "AIzaSyBSncXH9TG_q9VyJcn377j7YKESFC-KChI",
       authDomain: "byd-furniture-36585.firebaseapp.com",
       databaseURL: "https://byd-furniture-36585-default-rtdb.firebaseio.com",
       projectId: "byd-furniture-36585",
+      storageBucket: "byd-furniture-36585.appspot.com",
+      messagingSenderId: "133527815399",
+      appId: "1:133527815399:web:8ef671206d0478824ece42"
     };
-
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
@@ -171,6 +183,7 @@
         const to = document.getElementById("toLocation").value.trim();
         const amountInput = document.getElementById("amount").value.trim();
         const amount = parseInt(amountInput);
+        const note = document.getElementById("note").value.trim();
 
         // Validation
         if (!from) {
@@ -222,6 +235,7 @@
             from: from,
             to: to,
             amount: amount,
+            note: note,
             before_to: toAmount,
             after_to: newToAmount,
             timestamp: Date.now(),
@@ -260,6 +274,7 @@
             from: from,
             to: to,
             amount: amount,
+            note: note,
             before_from: fromAmount,
             after_from: newFromAmount,
             timestamp: Date.now(),
@@ -308,6 +323,7 @@
           from: from,
           to: to,
           amount: amount,
+          note: note,
           before_from: fromAmount,
           after_from: newFromAmount,
           before_to: toAmount,

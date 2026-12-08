@@ -413,6 +413,7 @@
   <div id="purchases" class="tab-content active">
     <div class="export-buttons">
       <button id="exportPurchasesBtn" class="exportBtn">⬇️ Export Purchases to Excel</button>
+      <button id="exportPurchasesByProductBtn" class="exportBtn">⬇️ Export Purchases (one row per product)</button>
     </div>
     <div id="purchaseContainer"></div>
   </div>
@@ -448,7 +449,8 @@
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
   <script>
-    const firebaseConfig = {
+
+      const firebaseConfig = {
       apiKey: "AIzaSyBSncXH9TG_q9VyJcn377j7YKESFC-KChI",
       authDomain: "byd-furniture-36585.firebaseapp.com",
       databaseURL: "https://byd-furniture-36585-default-rtdb.firebaseio.com",
@@ -466,7 +468,8 @@
     // OCR backend endpoint (Railway) — see ocrScreenshotRoute.js for the server side
     const OCR_ENDPOINT = "https://byfu-production-fe07.up.railway.app/api/ocr-screenshot";
   
-    let allPurchaseRows = [];
+    let allPurchaseRows = [];            // Button 1: one row per customer (products combined)
+    let allPurchaseRowsByProduct = [];   // Button 2: one row per product
     let allTransfersRaw = [];   // raw transfer objects, sorted, unfiltered
     let allProductsRaw = [];    // raw product objects (with their push-id), unfiltered
     let productMapGlobal = {};
@@ -536,6 +539,7 @@
       const container = document.getElementById("purchaseContainer");
       container.innerHTML = ""; // clear before loading
       allPurchaseRows = [];
+      allPurchaseRowsByProduct = [];
   
       Object.values(purchases).reverse().forEach(purchase => {
         const box = document.createElement("div");
@@ -565,21 +569,59 @@
           `;
         }).join("");
 
-        // One export row per customer/purchase, with all their products combined
-        allPurchaseRows.push({
+        // Shared customer-level fields
+        const base = {
           Customer: purchase.customerName || '',
           Date: purchase.date || '',
-          Seller: purchase.nameofseller || '',
+          Seller: purchase.nameofseller || ''
+        };
+        const flags = {
+          FullPayment: purchase.fullPayment ? 'Yes' : 'No',
+          Funnel: purchase.funnel || '',
+          FullSet: purchase.fullSet ? 'Yes' : 'No',
+          MobileBank: purchase.mobileBank ? 'Yes' : 'No'
+        };
+
+        // Button 1: one export row per customer/purchase, with all their products combined
+        allPurchaseRows.push({
+          ...base,
           Products: purchaseProducts.map(prod => prod.name || '').join(", "),
           ProductCodes: purchaseProducts.map(prod => prod.code || '').join(", "),
           TotalQty: purchaseProducts.reduce((sum, prod) => sum + (Number(prod.qty) || 0), 0),
           TotalPrice: purchaseProducts.reduce((sum, prod) => sum + (Number(prod.price) || 0) * (Number(prod.qty) || 1), 0),
           Choices: purchaseProducts.map(prod => prod.choice || '').filter(Boolean).join(", "),
-          FullPayment: purchase.fullPayment ? 'Yes' : 'No',
-          Funnel: purchase.funnel || '',
-          FullSet: purchase.fullSet ? 'Yes' : 'No',
-          MobileBank: purchase.mobileBank ? 'Yes' : 'No'
+          ...flags
         });
+
+        // Button 2: one export row per PRODUCT (customer info repeats on each row)
+        if (purchaseProducts.length === 0) {
+          // keep purchases that have no products so they don't vanish from the export
+          allPurchaseRowsByProduct.push({
+            ...base,
+            ProductName: '',
+            ProductCode: '',
+            Price: '',
+            Qty: '',
+            LineTotal: '',
+            Choice: '',
+            ...flags
+          });
+        } else {
+          purchaseProducts.forEach(prod => {
+            const price = Number(prod.price) || 0;
+            const qty = Number(prod.qty) || 0;
+            allPurchaseRowsByProduct.push({
+              ...base,
+              ProductName: prod.name || '',
+              ProductCode: prod.code || '',
+              Price: price,
+              Qty: qty,
+              LineTotal: price * qty,
+              Choice: prod.choice || '',
+              ...flags
+            });
+          });
+        }
   
         // Screenshots (each shown with its OCR'd payment details beside it)
         const screenshots = (purchase.screenshotIds || []).map(id => {
@@ -813,39 +855,33 @@
       return box;
     }
 
-    function transferToExportRow(transfer) {
-      const date = new Date(transfer.timestamp).toLocaleString();
-      const isIncoming = transfer.type === "incoming";
+function transferToExportRow(transfer) {
+  const date = new Date(transfer.timestamp).toLocaleString();
+  const isIncoming = transfer.type === "incoming";
 
-      let exportRow = {
-        Type: isIncoming ? "Incoming" : "Transfer",
-        ProductCode: transfer.product_code || transfer.code || '',
-        ProductName: transfer.product_name || '',
-        Date: transfer.date_added ? new Date(transfer.date_added).toLocaleString() : date,
-        Funnel: transfer.funnel || '',
-        Amount: transfer.amount || '',
-        From: transfer.from || '',
-        To: transfer.to || ''
-      };
+  // "Place (before==>after)"
+  const withChange = (place, before, after) =>
+    `${place || ''} (${before ?? 0}==>${after ?? 0})`;
 
-      if (isIncoming) {
-        exportRow = {
-          ...exportRow,
-          BeforeAmount: transfer.before_amount || 0,
-          AfterAmount: transfer.after_amount || 0
-        };
-      } else {
-        exportRow = {
-          ...exportRow,
-          BeforeFrom: transfer.before_from || 0,
-          AfterFrom: transfer.after_from || 0,
-          BeforeTo: transfer.before_to || 0,
-          AfterTo: transfer.after_to || 0
-        };
-      }
+  const from = isIncoming
+    ? (transfer.from || '')   // incoming: source is the outsider, no stock to track
+    : withChange(transfer.from, transfer.before_from, transfer.after_from);
 
-      return exportRow;
-    }
+  const to = isIncoming
+    ? withChange(transfer.to, transfer.before_amount, transfer.after_amount)
+    : withChange(transfer.to, transfer.before_to, transfer.after_to);
+
+  return {
+    Type: isIncoming ? "Incoming" : "Transfer",
+    ProductCode: transfer.product_code || transfer.code || '',
+    ProductName: transfer.product_name || '',
+    Date: transfer.date_added ? new Date(transfer.date_added).toLocaleString() : date,
+    Funnel: transfer.funnel || '',
+    Amount: transfer.amount || '',
+    From: from,
+    To: to
+  };
+}
 
     function renderTransfers() {
       const container = document.getElementById("transferContainer");
@@ -970,8 +1006,8 @@
       const norm = s => (s || '').toString().trim().toLowerCase();
       const samhar = rows.filter(r => norm(r.Seller) === 'samhar');
       const sifan = rows.filter(r => norm(r.Seller) === 'sifan');
-      const usedCustomers = new Set([...samhar, ...sifan]);
-      const others = rows.filter(r => !usedCustomers.has(r));
+      const usedRows = new Set([...samhar, ...sifan]);
+      const others = rows.filter(r => !usedRows.has(r));
       return [
         { label: 'Samhar', rows: samhar },
         { label: 'Sifan', rows: sifan },
@@ -1144,9 +1180,14 @@
       saveAs(blob, fileName);
     }
 
-    // Export Purchases button
+    // Export Purchases button (one row per customer, products combined)
     document.getElementById("exportPurchasesBtn").addEventListener("click", () => {
       exportGroupedPurchasesExcel(allPurchaseRows, "Purchases", "purchases.xlsx");
+    });
+
+    // Export Purchases button (one row per product)
+    document.getElementById("exportPurchasesByProductBtn").addEventListener("click", () => {
+      exportGroupedPurchasesExcel(allPurchaseRowsByProduct, "Purchases by Product", "purchases_by_product.xlsx");
     });
 
     // Export ALL Transfers button
