@@ -912,7 +912,7 @@ transferBtn.addEventListener("click", async () => {
   const confirmation = confirm(
     `Transfer ${selectedTransfers.length} selected products?\n\n` +
     selectedTransfers.map(item =>
-      `${item.name}: ${item.quantity} pcs (${locations[item.from]} → ${locations[item.to]})`
+      `${item.name}: ${item.quantity}  (${locations[item.from]} → ${locations[item.to]})`
     ).join("\n")
   );
 
