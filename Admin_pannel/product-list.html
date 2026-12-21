@@ -150,11 +150,7 @@ margin: 20px;
               });
             }
       
-            const sortedEntries = Object.entries(products).sort((a, b) => {
-              const codeA = a[1].code?.substring(0, 2) || "99";
-              const codeB = b[1].code?.substring(0, 2) || "99";
-              return codeA.localeCompare(codeB);
-            });
+        const codePrefix = String(product.code || "99").substring(0, 2);
       
             const groups = {};
       
