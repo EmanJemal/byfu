@@ -123,16 +123,17 @@
               });
             }
       
-            const sortedEntries = Object.entries(products).sort((a, b) => {
-              const codeA = a[1].code?.substring(0, 2) || "99";
-              const codeB = b[1].code?.substring(0, 2) || "99";
+          const sortedEntries = Object.entries(products).sort((a, b) => {
+              const codeA = String(a[1].code ?? "99").substring(0, 2);
+              const codeB = String(b[1].code ?? "99").substring(0, 2);
+
               return codeA.localeCompare(codeB);
-            });
+          });
       
             const groups = {};
       
             sortedEntries.forEach(([key, product]) => {
-              const codePrefix = product.code?.substring(0, 2) || "99";
+              const codePrefix = String(product.code ?? "99").substring(0, 2);
       
               if (!groups[codePrefix]) {
                 const groupTitle = document.createElement("h2");
