@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="product-list.css" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins&display=swap" rel="stylesheet" />
   <script src="https://kit.fontawesome.com/a9dbad3c27.js" crossorigin="anonymous"></script>
-  <script src="../common/admincommon.j"></script>
+  <script src="../common/admincommon.js"></script>
 </head>
 <body>
 
@@ -150,12 +150,16 @@ margin: 20px;
               });
             }
       
-        const codePrefix = String(product.code || "99").substring(0, 2);
+            const sortedEntries = Object.entries(products).sort((a, b) => {
+              const codeA = String(a[1].code || "99").substring(0, 2);
+              const codeB = String(b[1].code || "99").substring(0, 2);
+              return codeA.localeCompare(codeB);
+            });
       
             const groups = {};
       
             sortedEntries.forEach(([key, product]) => {
-              const codePrefix = product.code?.substring(0, 2) || "99";
+              const codePrefix = String(product.code || "99").substring(0, 2);
       
               if (!groups[codePrefix]) {
                 const groupTitle = document.createElement("h2");
@@ -236,7 +240,7 @@ margin: 20px;
                         min="0"
                         step="1"
                         placeholder="Store 49 quantity"
-                        value="${product.amount_store_49}"
+                        value="${product.amount_store_49 ?? ''}"
                       />
 
                       <input
@@ -245,7 +249,7 @@ margin: 20px;
                         min="0"
                         step="1"
                         placeholder="Bulubula quantity"
-                        value="${product.amount_bulubula}"
+                        value="${product.amount_bulubula ?? ''}"
                       />
 
                       <input
@@ -254,7 +258,7 @@ margin: 20px;
                         min="0"
                         step="1"
                         placeholder="Store Extra quantity"
-                        value="${product.amount_store_extra}"
+                        value="${product.amount_store_extra ?? ''}"
                       />
 
                       <button class="save-stock-btn">Save Stock</button>
@@ -351,7 +355,8 @@ margin: 20px;
               hideLoader();
               groups[codePrefix].appendChild(div);
             });
-                        showDuplicateCodes(products); 
+
+            showDuplicateCodes(products);
           });
         };
       
@@ -370,10 +375,10 @@ margin: 20px;
             const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
             const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
             const suq = div.querySelector("p:nth-of-type(3)")?.textContent?.split(":")[1]?.trim() || '';
-            const store_72 = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
-            const phoenix_suq = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
-            const cost = div.querySelector("p:nth-of-type(6)")?.textContent?.split(":")[1]?.trim() || '';
-            const selling = div.querySelector("p:nth-of-type(7)")?.textContent?.split(":")[1]?.trim() || '';
+            const phoenix_suq = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
+            const store_72 = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
+            const cost = div.querySelector("p:nth-of-type(9)")?.textContent?.split(":")[1]?.trim() || '';
+            const selling = div.querySelector("p:nth-of-type(10)")?.textContent?.split(":")[1]?.trim() || '';
 
             exportData.push([
               image,
@@ -440,10 +445,10 @@ margin: 20px;
               const code = div.querySelector("p:nth-of-type(1)")?.textContent?.split(":")[1]?.trim() || '';
               const store = div.querySelector("p:nth-of-type(2)")?.textContent?.split(":")[1]?.trim() || '';
               const suq = div.querySelector("p:nth-of-type(3)")?.textContent?.split(":")[1]?.trim() || '';
-              const store_72 = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
-              const phoenix_suq = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
-              const cost = div.querySelector("p:nth-of-type(6)")?.textContent?.split(":")[1]?.trim() || '';
-              const selling = div.querySelector("p:nth-of-type(7)")?.textContent?.split(":")[1]?.trim() || '';
+              const phoenix_suq = div.querySelector("p:nth-of-type(4)")?.textContent?.split(":")[1]?.trim() || '';
+              const store_72 = div.querySelector("p:nth-of-type(5)")?.textContent?.split(":")[1]?.trim() || '';
+              const cost = div.querySelector("p:nth-of-type(9)")?.textContent?.split(":")[1]?.trim() || '';
+              const selling = div.querySelector("p:nth-of-type(10)")?.textContent?.split(":")[1]?.trim() || '';
 
               rows.push({
                 Name: name,
@@ -468,49 +473,49 @@ margin: 20px;
         });
 
         function showDuplicateCodes(products) {
-  const byCode = {};
+          const byCode = {};
 
-  Object.entries(products).forEach(([key, product]) => {
-    const code = String(product.code ?? "").trim();
-    if (!code) return;
-    (byCode[code] = byCode[code] || []).push({ key, ...product });
-  });
+          Object.entries(products).forEach(([key, product]) => {
+            const code = String(product.code ?? "").trim();
+            if (!code) return;
+            (byCode[code] = byCode[code] || []).push({ key, ...product });
+          });
 
-  const duplicates = Object.entries(byCode).filter(([, items]) => items.length > 1);
+          const duplicates = Object.entries(byCode).filter(([, items]) => items.length > 1);
 
-  document.getElementById("duplicateReport")?.remove();
+          document.getElementById("duplicateReport")?.remove();
 
-  const section = document.createElement("div");
-  section.id = "duplicateReport";
-  section.style.cssText = "margin:20px; padding:15px; border:2px solid #d91717; border-radius:8px;";
+          const section = document.createElement("div");
+          section.id = "duplicateReport";
+          section.style.cssText = "margin:20px; padding:15px; border:2px solid #d91717; border-radius:8px;";
 
-  const title = document.createElement("h2");
-  title.textContent = duplicates.length
-    ? `⚠️ Duplicate Codes (${duplicates.length})`
-    : "✅ No duplicate codes found";
-  section.appendChild(title);
+          const title = document.createElement("h2");
+          title.textContent = duplicates.length
+            ? `⚠️ Duplicate Codes (${duplicates.length})`
+            : "✅ No duplicate codes found";
+          section.appendChild(title);
 
-  duplicates.forEach(([code, items]) => {
-    const heading = document.createElement("h3");
-    heading.textContent = `Code ${code} is used by ${items.length} products:`;
-    section.appendChild(heading);
+          duplicates.forEach(([code, items]) => {
+            const heading = document.createElement("h3");
+            heading.textContent = `Code ${code} is used by ${items.length} products:`;
+            section.appendChild(heading);
 
-    const list = document.createElement("ul");
-    items.forEach(item => {
-      const li = document.createElement("li");
-      li.textContent = `${item.name || "Unnamed Product"} | Store: ${item.amount_store || 0} | Suq: ${item.amount_suq || 0} | Cost: ${item.cost || "N/A"} | ID: ${item.key}`;
-      li.style.cursor = "pointer";
-      li.addEventListener("click", () => {
-        localStorage.setItem("selectedProductFull", JSON.stringify(item));
-        window.location.href = "edit-product.html";
-      });
-      list.appendChild(li);
-    });
-    section.appendChild(list);
-  });
+            const list = document.createElement("ul");
+            items.forEach(item => {
+              const li = document.createElement("li");
+              li.textContent = `${item.name || "Unnamed Product"} | Store: ${item.amount_store || 0} | Suq: ${item.amount_suq || 0} | Cost: ${item.cost || "N/A"} | ID: ${item.key}`;
+              li.style.cursor = "pointer";
+              li.addEventListener("click", () => {
+                localStorage.setItem("selectedProductFull", JSON.stringify(item));
+                window.location.href = "edit-product.html";
+              });
+              list.appendChild(li);
+            });
+            section.appendChild(list);
+          });
 
-  document.querySelector(".products").after(section);
-}
+          document.querySelector(".products").after(section);
+        }
       </script>
            
   
