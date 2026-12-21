@@ -90,15 +90,16 @@ auth.onAuthStateChanged((user) => {
 
             
         const sortedEntries = Object.entries(products).sort((a, b) => {
-          const codeA = a[1].code?.substring(0, 2) || "99";
-          const codeB = b[1].code?.substring(0, 2) || "99";
+          const codeA = String(a[1].code ?? "99").substring(0, 2);
+          const codeB = String(b[1].code ?? "99").substring(0, 2);
+
           return codeA.localeCompare(codeB);
         });
   
         const groups = {};
   
         sortedEntries.forEach(([key, product]) => {
-          const codePrefix = product.code?.substring(0, 2) || "99";
+          const codePrefix = String(product.code ?? "99").substring(0, 2);
   
           if (!groups[codePrefix]) {
             // Create group title
@@ -171,27 +172,20 @@ auth.onAuthStateChanged((user) => {
           `;
   
           div.querySelectorAll('.choice').forEach(choiceBtn => {
-            choiceBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              div.classList.add("product-clicked");
-              div.querySelectorAll('.choice').forEach(choiceBtn => {
-                choiceBtn.addEventListener('click', (e) => {
-                  e.stopPropagation();
+              choiceBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
 
-                  div.classList.add("product-clicked");
+                div.classList.add("product-clicked");
 
-                  div.querySelectorAll('.choice').forEach(choice => {
-                    choice.classList.remove('selected');
-                  });
-
-                  choiceBtn.classList.add('selected');
+                div.querySelectorAll('.choice').forEach(choice => {
+                  choice.classList.remove('selected');
                 });
+
+                choiceBtn.classList.add('selected');
               });
             });
-          });
-          hideLoader()
-          groups[codePrefix].appendChild(div);
-        });
+            groups[codePrefix].appendChild(div);
+        });hideLoader();
       });
     };
   
