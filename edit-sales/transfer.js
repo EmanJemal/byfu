@@ -86,7 +86,7 @@ $('addBtn').addEventListener('click', async () => {
     if (!result.committed || !result.snapshot.val()) {
       alert('❌ በቂ ዕቃ የለም። ዝውውሩ አልተደረገም።');
       return;
-    }
+    }         
 
     const record = {
       type: 'transfer', product_code: product.code, product_name: product.name,

@@ -49,9 +49,23 @@
       <div id="list"></div>
       <h2>አዲስ የባንክ ሂሳብ</h2>
       <form id="accountForm">
-        <select name="bank" required style="flex:1 1 160px"><option value="">ባንክ ይምረጡ</option><option value="CBE">ንግድ ባንክ</option><option value="Abysiniya">አቢሲኒያ ባንክ</option><option value="Awash">አዋሽ ባንክ</option><option value="Dashn">ዳሽን ባንክ</option><option value="Oromia">ኦሮሚያ ባንክ</option><option value="Buna">ቡና ባንክ</option><option value="Abay">ዓባይ ባንክ</option><option value="ህብርት">ህብረት ባንክ</option><option value="ብርሃን">ብርሃን ባንክ</option></select>
+        <select name="bank" required style="flex:1 1 160px">
+          <option value="">ባንክ ይምረጡ</option>
+          <option value="CBE">ንግድ ባንክ</option>
+          <option value="Abysiniya">አቢሲኒያ ባንክ</option>
+          <option value="Awash">አዋሽ ባንክ</option>
+          <option value="Dashn">ዳሽን ባንክ</option>
+          <option value="Oromia-int">ኦሮሚያ International ባንክ</option>
+          <option value="oromia-hib">ኦሮሚያ ህብርት ባንክ</option>
+          <option value="Buna">ቡና ባንክ</option>
+          <option value="Abay">ዓባይ ባንክ</option>
+          <option value="ህብርት">ህብረት ባንክ</option>
+          <option value="ብርሃን">ብርሃን ባንክ</option>
+          <option value="lion">አንበሳ ባንክ</option>
+        </select>
         <input name="holder" placeholder="የሂሳብ ባለቤት ስም" required>
         <input name="number" inputmode="numeric" pattern="[0-9]+" placeholder="የሂሳብ ቁጥር" required>
+        <input name="capital" type="number" min="0" step="0.01" placeholder="ካፒታል (ብር)" required>
         <button>ሂሳብ ጨምር</button>
       </form>
     </section>
@@ -134,18 +148,18 @@ function table(id, head, rows) {
 
 function build() {
   const list = [], byId = {};
-  const add = (bank, acc, name, number) => {
+  const add = (bank, acc, name, number, capital = 0) => {
     const id = bank.toLowerCase() + '|' + number;
-    if (!byId[id]) list.push(byId[id] = { id, bank, acc, name, number, sales: [], expenses: [] });
+    if (!byId[id]) list.push(byId[id] = { id, bank, acc, name, number, capital: Number(capital) || 0, sales: [], expenses: [] });
     return byId[id];
   };
   Object.entries(data.accounts).forEach(([bank, accs]) =>
-    Object.entries(accs).forEach(([acc, a]) => add(bank, acc, a.name, String(a.number))));
+    Object.entries(accs).forEach(([acc, a]) => add(bank, acc, a.name, String(a.number), a.capital)));
 
   const from = dateKey($('since').value);
   Object.values(data.purchases).forEach((p) => {
+    if (p.cancelled) return; // cancelled sales do not count
     const key = dateKey(p.date);
-    if (from && key < from) return;
     Object.values(p.banks || {}).forEach((b) => {
       const known = list.find((a) => a.acc && a.bank.toLowerCase() === b.bank.toLowerCase() && a.number === String(b.accountNumber));
       // older sales have no account saved
@@ -154,7 +168,11 @@ function build() {
   });
   list.forEach((a) => {
     a.expenses = Object.values(data.expenses[a.bank]?.[a.acc] || {}).map((e) => ({ ...e, key: dateKey(e.date) || toEthiopian(e.timestamp) }))
-      .filter((e) => e.key >= from);
+
+    a.sales = a.sales.filter((x) => !from || x.key >= from);
+    a.expenses = a.expenses.filter((x) => !from || x.key >= from);
+    // ቀሪ = capital + what is shown for the chosen dates
+    a.left = a.capital + sum(a.sales) - sum(a.expenses);
   });
   return list.sort((a, b) => a.bank.localeCompare(b.bank));
 }
@@ -164,12 +182,12 @@ function render() {
   const made = sum(list.flatMap((a) => a.sales));
   const spent = sum(list.flatMap((a) => a.expenses));
   $('totals').replaceChildren();
-  [['ከሽያጭ የገባ', made], ['ወጪ', spent], ['ቀሪ', made - spent]].forEach(([label, value]) =>
+  [['ከሽያጭ የገባ', made], ['ወጪ', spent], /*['ካፒታል', sum(list.map((a) => ({ amount: a.capital })))],*/ ['ቀሪ', list.reduce((t, a) => t + a.left, 0)]].forEach(([label, value]) =>
     el('b', birr(value), el('div', label, $('totals'))));
 
   $('list').replaceChildren();
   let lastBank = '';
-  list.forEach((a) => {
+  list.filter((a) => a.acc || a.sales.length).forEach((a) => {
     if (a.bank.toLowerCase() !== lastBank) el('h2', a.bank.toUpperCase(), $('list'));
     lastBank = a.bank.toLowerCase();
     const button = el('button', '', $('list'));
@@ -177,9 +195,10 @@ function render() {
     el('span', a.number ? `${a.name} - ${a.number}` : a.name, button);
     const figures = el('span', '', button);
     figures.className = 'figures';
+    el('span', 'ካፒታል: ' + birr(a.capital), figures);
     el('span', 'ገቢ: ' + birr(sum(a.sales)), figures);
     el('span', 'ወጪ: ' + birr(sum(a.expenses)), figures);
-    el('strong', 'ቀሪ: ' + birr(sum(a.sales) - sum(a.expenses)), figures);
+    el('strong', 'ቀሪ: ' + birr(a.left), figures);
     button.onclick = () => { selected = a.id; if (a.acc) $('spendFrom').value = a.id; render(); };
   });
 
@@ -198,10 +217,11 @@ function render() {
   table('expenses', ['ቀን', 'ለምን ወጣ', 'መጠን'],
     newest(a.expenses).map((e) => [day(e.key), e.reason, birr(e.amount)]));
   table('sales', ['ቀን', 'ደንበኛ', 'ሻጭ', 'መጠን'],
-    newest(a.sales).map((s) => [day(s.key), s.customerName, s.nameofseller, birr(Number(s.amount) || 0)]));
+    [['-', 'ካፒታል', '-', birr(a.capital)], // first row
+      ...newest(a.sales).map((s) => [day(s.key), s.customerName, s.nameofseller, birr(Number(s.amount) || 0)])]);
 }
 
-$('since').value = '18/04/2019'; // today
+$('since').value = "18/04/2019"; // today
 $('since').oninput = render;
 
 $('expenseForm').onsubmit = async (e) => {
@@ -236,7 +256,7 @@ $('accountForm').onsubmit = async (e) => {
       if (Object.values(accs).some((a) => String(a.number) === number)) return; // duplicate
       let n = 1;
       while (accs['acc' + n]) n++;
-      accs['acc' + n] = { name: form.holder.value.trim(), number };
+      accs['acc' + n] = { name: form.holder.value.trim(), number, capital: Number(form.capital.value) };
       return accs;
     });
     if (!result.committed) return alert('ይህ የሂሳብ ቁጥር አስቀድሞ አለ።');
