@@ -391,10 +391,13 @@ document.querySelectorAll(".bankCheck").forEach(cb => {
     const input = document.querySelector(`#${bank} input`);
     const amount = parseFloat(input?.value) || 0;
 
-    banks.push({
-      bank: bank,
-      amount: amount
-    });
+      const account = document.querySelector(`#${bank} select`)?.selectedOptions[0]?.dataset;
+      banks.push({
+        bank: bank,
+        amount: amount,
+        accountName: account?.name || "",
+        accountNumber: account?.number || ""
+      });
   }
 });
 
@@ -466,71 +469,22 @@ document.querySelectorAll(".bankCheck").forEach(cb => {
         overallQabd
       };
 
-      db.ref('purchases').push(purchaseData)
-        .then(async () => {
-          for (const p of products) {
-            const { code, choice, qty } = p;
-            if (!code || !qty || isNaN(qty)) continue;
-
-            const productsSnap = await db.ref('products').once('value');
-            const productsData = productsSnap.val();
-            const productKey = Object.keys(productsData || {}).find(key => productsData[key].code === code);
-
-if (productKey) {
-  const product = productsData[productKey];
-
-  let field;
-
-      switch (choice) {
-        case 'suq':
-          field = 'amount_suq';
-          break;
-
-        case 'store_72':
-          field = 'amount_store_72';
-          break;
-
-        case 'phoenix_suq':
-          field = 'amount_phoenix_suq';
-          break;
-
-        case 'store_49':
-          field = 'amount_store_49';
-          break;
-
-        case 'bulubula':
-          field = 'amount_bulubula';
-          break;
-
-        case 'store_extra':
-          field = 'amount_store_extra';
-          break;
-
-        default:
-          field = 'amount_store';
-      }
-
-  const currentQty = parseInt(product[field] || 0);
-  const newQty = Math.max(0, currentQty - parseInt(qty));
-
-  await db.ref(`products/${productKey}`).update({
-    [field]: newQty
-  });
-}
-          }
-
-          alert('✅ Purchase recorded and inventory updated!');
+      const button = document.querySelector('.submit-btn');
+      button.disabled = true; // stops double submits
+      confirmStock(products)
+        .then(async (ok) => {
+          if (!ok) { button.disabled = false; return; }
+          await db.ref('purchases').push(purchaseData);
+          await deductStock(products);
+          alert('✅ Purchase recorded!');
           localStorage.removeItem('selectedProducts');
-          window.location.href = "../user_page/user_page.html"
-          document.getElementById('userForm').reset();
-          productContainer.innerHTML = "";
-          preview.innerHTML = "";
-          updateTotal();
+          window.location.href = "../user_page/user_page.html";
         })
-      .catch(err => {
-  console.error("FULL ERROR:", err);
-  alert(err.message || JSON.stringify(err));
-});
+        .catch((err) => {
+          console.error(err);
+          button.disabled = false;
+          alert(err.message);
+        });
     });
 
    
@@ -597,8 +551,51 @@ document.querySelectorAll(".bankCheck").forEach(cb => {
     }
   });
 });
+
+// Shows 1000000 as 1,000,000 in money fields. Your code still reads "1000000".
+(() => {
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const format = (v) => {
+    const [whole, ...decimals] = String(v).replace(/[^\d.]/g, '').split('.');
+    return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (decimals.length ? '.' + decimals.join('') : '');
+  };
+
+  function setup(input) {
+    if (input.name.startsWith('productQty')) return; // quantities stay as they are
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.classList.add('money');
+    Object.defineProperty(input, 'value', {
+      get() { return native.get.call(this).replace(/,/g, ''); },
+      set(v) { native.set.call(this, format(v)); }
+    });
+  }
+
+  const scan = () => document.querySelectorAll('#userForm input[type="number"]').forEach(setup);
+  scan();
+  // product prices and bank amounts are added later
+  new MutationObserver(scan).observe(document.getElementById('userForm'), { childList: true, subtree: true });
+
+  // capture phase: format before your total calculations run
+  document.addEventListener('input', (e) => {
+    const input = e.target;
+    if (!input.classList.contains('money')) return;
+    const typed = native.get.call(input);
+    let left = typed.slice(0, input.selectionStart).replace(/[^\d.]/g, '').length;
+    const result = format(typed);
+    native.set.call(input, result);
+    let pos = 0;
+    while (left > 0 && pos < result.length) {
+      if (result[pos] !== ',') left--;
+      pos++;
+    }
+    input.setSelectionRange(pos, pos);
+  }, true);
+})();
   </script>
 
     <script src="../common/common.js"></script>
+    <script src="../Form/stock.js"></script>
+    <script src="../Form/bank-accounts.js"></script>
 </body>
 </html>

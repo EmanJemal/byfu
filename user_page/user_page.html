@@ -100,8 +100,17 @@ auth.onAuthStateChanged((user) => {
         <h1>Add Product</h1>
       </div>
       `;
+      const bank = document.createElement("a");
+      bank.href = "../Bank/bank-list.html";
+      bank.innerHTML = `
+      <div class="user">
+        <i class="fa-solid fa-plus"></i>
+        <h1>Add Bank</h1>
+      </div>
+      `;
       usersContainer.appendChild(addUser);
       usersContainer.appendChild(addProduct);
+      usersContainer.appendChild(bank);
     }
 
     function createUserBox  (name, productNames, fullPayment, purchaseData, qabd, date) {
@@ -145,7 +154,6 @@ function hideLoader() {
     showLoader();
 
 firebase.auth().onAuthStateChanged(user => {
-    console.log("User:", user);
   if (!user) return;
   
 

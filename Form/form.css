@@ -1,79 +1,193 @@
-.form-1{
-    border: #d91717 solid 3px;
-    border-radius: 5px;
-    margin: 10px 30px;
-    padding: 10px;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+/* BYD Furniture: sales entry form */
+.form-1 {
+  --red: #d91717;
+  --red-dark: #a80f0f;
+  --ink: #1f2328;
+  --muted: #6b7078;
+  --line: #d8dbe0;
+  --soft: #f5f6f8;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+  max-width: none;
+  margin: 24px 24px;
+  padding: 28px;
+  background: #fff;
+  color: var(--ink);
+  border-top: 8px solid var(--red);
+  border-radius: 4px 4px 14px 14px;
+  box-shadow: 0 12px 40px rgba(31, 35, 40, .12);
+  font-family: 'Poppins', 'Noto Sans Ethiopic', sans-serif;
 }
-.title{
-    color: #d91717;
+.form-1 *, .form-1 *::before, .form-1 *::after { box-sizing: border-box; }
+.form-1 > div { min-width: 0; }
+
+.title { margin: 0 0 8px; font-size: 30px; }
+.form-1 h3 { margin: 18px 0 8px; font-size: 16px; font-weight: 600; }
+.form-1 h4 { margin: 12px 0 6px; font-size: 14px; }
+
+/* Inputs */
+.form-1 .text-number {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 16px; /* stops iOS zooming on focus */
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
 }
-.note-input{
-  color: #d91717;
+.form-1 .text-number:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgba(217, 23, 23, .15);
 }
-.form-1 div h3{
-    margin-top: 15px;
-    font-size: 22px;
-    margin-bottom: 10px;
+.screenshot-id { margin-bottom: 8px; }
+
+/* On/off rows shown as switches */
+.Full-Half-Payment, .Cash-Mobile, .custom-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--line);
 }
-.form-1 div{
-    margin-left: 15px;
-}
-.form-1 div .text-number{
-    height: 35px;
-    width: 250px;
-    border-radius: 2px;
-    border-color: black;
-    border-style: solid;
-    font-size: 20px;
-    padding: 10px;
-    font-weight: bold;
-    font-family: 'Poppins', poppin;
-}
-.form-1 div .text-number::placeholder{
-  font-size: 18px;
-}
-.form-1 div .checkbox{
-    height: 20px;
-    width: 100px;
-    border-radius: 2px;
-    border-color: black;
-    border-style: solid;
-    padding: 10px;
-    display: inline-block;
-}
-.Qabd img{
-    width: 200px;
-    margin-top: 30px;
-}
-/* Buttons */
-.action-btn,
-.submit-btn {
-  background-color: #d91717;
-  color: white;
-  border: none;
-  padding: 10px;
-  font-size: 16px;
-  border-radius: 6px;
+.Full-Half-Payment h3, .Cash-Mobile h3, .custom-date h3 { margin: 0; }
+#overallQabdContainer, #datePickerWrapper { flex-basis: 100%; }
+
+.form-1 .checkbox {
+  appearance: none;
+  position: relative;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border-radius: 28px;
+  background: var(--line);
   cursor: pointer;
-  margin-top: 12px;
-  transition: background-color 0.3s ease;
+  transition: background .2s;
 }
-.action-btn{
-  width: 20%;
+.form-1 .checkbox::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .2s;
 }
-.submit-btn{
-  width: 40%;
+.form-1 .checkbox:checked { background: var(--red); }
+.form-1 .checkbox:checked::after { transform: translateX(20px); }
+
+/* Products */
+#loader { overflow: hidden; }
+.product {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: 14px;
+  align-items: end;
+  margin-top: 14px;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 10px;
 }
-.action-btn:hover,
-.submit-btn:hover {
-  background-color: #980e0e;
+.Qabd {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 0 12px;
+  align-items: center;
+}
+.Qabd img {
+  grid-row: span 2;
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.Qabd h3, .amt h3 { margin: 0 0 6px; font-size: 14px; }
+
+/* Totals: the one loud element */
+#expectedPaymentLabel, #paidLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 10px;
+}
+.form-1 #expectedPaymentLabel { background: var(--red); color: #fff; }
+#totalDisplay { font-size: 30px; font-variant-numeric: tabular-nums; }
+#paidLine { border: 2px dashed var(--red); margin-top: 8px; }
+
+/* Banks as selectable tiles */
+.mobile-bank {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.mobile-bank h3, #bankInputs { grid-column: 1 / -1; }
+.mobile-bank h3 { margin-bottom: 0; }
+.mobile-bank label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mobile-bank label:has(input:checked) {
+  border-color: var(--red);
+  background: #fdecec;
+}
+.bankCheck { accent-color: var(--red); width: 18px; height: 18px; margin: 0; }
+
+#screenshotPreview img { max-width: 100%; }
+
+/* Buttons */
+.action-btn, .submit-btn {
+  width: 100%;
+  min-height: 46px;
+  font: inherit;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.action-btn {
+  background: #fff;
+  color: var(--red);
+  border: 1.5px dashed var(--red);
+}
+.action-btn:hover { background: #fdecec; }
+.submit-btn {
+  margin-top: 16px;
+  font-size: 18px;
+  background: var(--red);
+  color: #fff;
+  border: 0;
+}
+.submit-btn:hover { background: var(--red-dark); }
+.form-1 :is(button, input[type="checkbox"]):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
 }
 
-@media (max-width: 762px){
+@media (max-width: 762px) {
   .form-1 {
-    display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin: 10px;
+    padding: 16px;
   }
+}
+@media (max-width: 480px) {
+  .product { grid-template-columns: minmax(0, 1fr); }
 }

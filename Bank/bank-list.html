@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>የባንክ ሂሳቦች</title>
+<link rel="stylesheet" href="../common/header.css">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root { --red:#d91717; --line:#d8dbe0; --soft:#f5f6f8; --ink:#1f2328; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:'Poppins','Noto Sans Ethiopic',sans-serif; color:var(--ink); }
+  main { margin:24px; padding:28px; border-top:8px solid var(--red); border-radius:4px 4px 14px 14px; box-shadow:0 12px 40px rgba(31,35,40,.12); }
+  h1 { color:var(--red); margin:0; }
+  h2 { font-size:18px; margin:24px 0 10px; }
+  .totals { display:flex; flex-wrap:wrap; justify-content:space-between; gap:16px; padding:18px; margin:16px 0; background:var(--red); color:#fff; border-radius:10px; }
+  .totals b { display:block; font-size:28px; }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:32px; align-items:start; }
+  input, button { font:inherit; font-size:16px; height:44px; padding:0 12px; border-radius:8px; border:1.5px solid var(--line); }
+  select { font:inherit; font-size:16px; height:44px; border-radius:8px; border:1.5px solid var(--line); background:#fff; }
+  .spendBox { margin-top:32px; background:var(--soft); padding:24px 28px 16px; border-radius:10px; border:2px solid var(--red); }
+  #expenseForm label { display:flex; flex-direction:column; gap:4px; flex:1 1 180px; min-width:0; font-weight:600; font-size:14px; }
+  #expenseForm label > * { flex:none; width:100%; font-weight:400; }
+  #expenseForm button { align-self:flex-end; }
+  .account { flex-direction:column; }
+  .figures { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; font-size:13px; }
+  form { display:flex; flex-wrap:wrap; gap:8px; }
+  form input { flex:1 1 160px; min-width:0; }
+  form button { background:var(--red); border:0; color:#fff; font-weight:600; cursor:pointer; }
+  .account { display:flex; justify-content:space-between; gap:12px; width:100%; height:auto; padding:12px; margin-bottom:8px; background:#fff; text-align:left; cursor:pointer; }
+  .account.active { border-color:var(--red); background:#fdecec; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:9px; text-align:left; border-bottom:1px solid var(--line); }
+  td:last-child, th:last-child { text-align:right; }
+  @media (max-width:762px) { main { margin:10px; padding:16px; } .cols { grid-template-columns:minmax(0,1fr); } }
+  .spendBox h2 { margin-top:0; }
+</style>
+</head>
+<body>
+<header class="header"><div></div><img src="../byd.png" alt="BYD Furniture Logo" class="logo"><div></div></header>
+<main>
+  <h1>የባንክ ሂሳቦች</h1>
+  <p><label>ከዚህ ቀን ጀምሮ አሳይ <input id="since" placeholder="ቀን/ወር/ዓ.ም" size="12"> (የኢትዮጵያ ዘመን አቆጣጠር)</label></p>
+  <div class="totals" id="totals">በመጫን ላይ…</div>
+  <p>ሽያጩን እና ወጪውን ለማየት ሂሳቡን ይንኩ።</p>
+  <div class="cols">
+    <section>
+      <div id="list"></div>
+      <h2>አዲስ የባንክ ሂሳብ</h2>
+      <form id="accountForm">
+        <select name="bank" required style="flex:1 1 160px"><option value="">ባንክ ይምረጡ</option><option value="CBE">ንግድ ባንክ</option><option value="Abysiniya">አቢሲኒያ ባንክ</option><option value="Awash">አዋሽ ባንክ</option><option value="Dashn">ዳሽን ባንክ</option><option value="Oromia">ኦሮሚያ ባንክ</option><option value="Buna">ቡና ባንክ</option><option value="Abay">ዓባይ ባንክ</option><option value="ህብርት">ህብረት ባንክ</option><option value="ብርሃን">ብርሃን ባንክ</option></select>
+        <input name="holder" placeholder="የሂሳብ ባለቤት ስም" required>
+        <input name="number" inputmode="numeric" pattern="[0-9]+" placeholder="የሂሳብ ቁጥር" required>
+        <button>ሂሳብ ጨምር</button>
+      </form>
+    </section>
+    <section id="details" hidden>
+      <h2 id="heading"></h2>
+      <div id="spend">
+        <h2>ወጪዎች</h2>
+        <div class="scroll"><table id="expenses"></table></div>
+      </div>
+      <h2>ሽያጮች</h2>
+      <div class="scroll"><table id="sales"></table></div>
+    </section>
+  </div>
+  <section class="spendBox">
+    <h2>ወጪ ይመዝግቡ</h2>
+    <form id="expenseForm">
+      <label>1. ሂሳብ<select name="account" id="spendFrom" required></select></label>
+      <label>2. መጠን (ብር)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label>3. ለምን ወጣ<input name="reason" required></label>
+      <label>4. ቀን<input name="date" placeholder="ቀን/ወር/ዓ.ም" required></label>
+      <button>ወጪውን አስቀምጥ</button>
+    </form>
+    <p id="saved" role="status"></p>
+  </section>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+<script src="../common/lock.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyBSncXH9TG_q9VyJcn377j7YKESFC-KChI",
+  authDomain: "byd-furniture-36585.firebaseapp.com",
+  databaseURL: "https://byd-furniture-36585-default-rtdb.firebaseio.com",
+  projectId: "byd-furniture-36585",
+  appId: "1:133527815399:web:8ef671206d0478824ece42"
+});
+const db = firebase.database();
+const $ = (id) => document.getElementById(id);
+const birr = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ብር';
+// Dates are Ethiopian. A date becomes the number yyyymmdd so it can be compared.
+const ethiopic = new Intl.DateTimeFormat('en-US-u-ca-ethiopic', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'Africa/Addis_Ababa' });
+function toEthiopian(when) {
+  const parts = Object.fromEntries(ethiopic.formatToParts(new Date(when)).map((x) => [x.type, x.value]));
+  return parts.year * 10000 + parts.month * 100 + Number(parts.day);
+}
+function dateKey(value) {
+  const text = String(value || '').trim();
+  if (text.includes('T')) return toEthiopian(text); // saved with "Today": Gregorian, so convert
+  let m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); // two numbers, then the year
+  if (m) {
+    const [a, b] = [+m[1], +m[2]]; // dd/mm/yyyy; a second number above 13 can only be a day
+    return b > 13 ? valid(+m[3], a, b) : valid(+m[3], b, a);
+  }
+  m = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); // yyyy-mm-dd
+  return m ? valid(+m[1], +m[2], +m[3]) : 0;
+}
+const valid = (y, m, d) => (m >= 1 && m <= 13 && d >= 1 && d <= (m === 13 ? 6 : 30)) ? y * 10000 + m * 100 + d : 0;
+const two = (n) => String(n).padStart(2, '0');
+const day = (k) => k ? `${two(k % 100)}/${two(Math.floor(k / 100) % 100)}/${Math.floor(k / 10000)}` : '-';
+const sum = (rows) => rows.reduce((total, r) => total + (Number(r.amount) || 0), 0);
+const data = { accounts: {}, purchases: {}, expenses: {} };
+let selected = null;
+
+function el(tag, text, parent) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.appendChild(node);
+  return node;
+}
+
+function table(id, head, rows) {
+  $(id).replaceChildren();
+  [head, ...rows].forEach((cells, i) => {
+    const tr = el('tr', '', $(id));
+    cells.forEach((c) => el(i ? 'td' : 'th', c, tr));
+  });
+}
+
+function build() {
+  const list = [], byId = {};
+  const add = (bank, acc, name, number) => {
+    const id = bank.toLowerCase() + '|' + number;
+    if (!byId[id]) list.push(byId[id] = { id, bank, acc, name, number, sales: [], expenses: [] });
+    return byId[id];
+  };
+  Object.entries(data.accounts).forEach(([bank, accs]) =>
+    Object.entries(accs).forEach(([acc, a]) => add(bank, acc, a.name, String(a.number))));
+
+  const from = dateKey($('since').value);
+  Object.values(data.purchases).forEach((p) => {
+    const key = dateKey(p.date);
+    if (from && key < from) return;
+    Object.values(p.banks || {}).forEach((b) => {
+      const known = list.find((a) => a.acc && a.bank.toLowerCase() === b.bank.toLowerCase() && a.number === String(b.accountNumber));
+      // older sales have no account saved
+      (known || add(b.bank, null, 'ሂሳብ ያልተመዘገበ', '')).sales.push({ ...p, key, amount: b.amount });
+    });
+  });
+  list.forEach((a) => {
+    a.expenses = Object.values(data.expenses[a.bank]?.[a.acc] || {}).map((e) => ({ ...e, key: dateKey(e.date) || toEthiopian(e.timestamp) }))
+      .filter((e) => e.key >= from);
+  });
+  return list.sort((a, b) => a.bank.localeCompare(b.bank));
+}
+
+function render() {
+  const list = build();
+  const made = sum(list.flatMap((a) => a.sales));
+  const spent = sum(list.flatMap((a) => a.expenses));
+  $('totals').replaceChildren();
+  [['ከሽያጭ የገባ', made], ['ወጪ', spent], ['ቀሪ', made - spent]].forEach(([label, value]) =>
+    el('b', birr(value), el('div', label, $('totals'))));
+
+  $('list').replaceChildren();
+  let lastBank = '';
+  list.forEach((a) => {
+    if (a.bank.toLowerCase() !== lastBank) el('h2', a.bank.toUpperCase(), $('list'));
+    lastBank = a.bank.toLowerCase();
+    const button = el('button', '', $('list'));
+    button.className = 'account' + (a.id === selected ? ' active' : '');
+    el('span', a.number ? `${a.name} - ${a.number}` : a.name, button);
+    const figures = el('span', '', button);
+    figures.className = 'figures';
+    el('span', 'ገቢ: ' + birr(sum(a.sales)), figures);
+    el('span', 'ወጪ: ' + birr(sum(a.expenses)), figures);
+    el('strong', 'ቀሪ: ' + birr(sum(a.sales) - sum(a.expenses)), figures);
+    button.onclick = () => { selected = a.id; if (a.acc) $('spendFrom').value = a.id; render(); };
+  });
+
+  const chosen = $('spendFrom').value;
+  $('spendFrom').replaceChildren(new Option('ሂሳብ ይምረጡ', ''),
+    ...list.filter((x) => x.acc).map((x) => new Option(`${x.bank.toUpperCase()}: ${x.name} - ${x.number}`, x.id)));
+  $('spendFrom').value = chosen;
+
+
+  const a = list.find((x) => x.id === selected);
+  $('details').hidden = !a;
+  if (!a) return;
+  $('heading').textContent = `${a.bank.toUpperCase()}: ${a.name}። ገቢ ${birr(sum(a.sales))}, ወጪ ${birr(sum(a.expenses))}`;
+  $('spend').hidden = !a.acc;
+  const newest = (rows) => [...rows].sort((x, y) => y.key - x.key);
+  table('expenses', ['ቀን', 'ለምን ወጣ', 'መጠን'],
+    newest(a.expenses).map((e) => [day(e.key), e.reason, birr(e.amount)]));
+  table('sales', ['ቀን', 'ደንበኛ', 'ሻጭ', 'መጠን'],
+    newest(a.sales).map((s) => [day(s.key), s.customerName, s.nameofseller, birr(Number(s.amount) || 0)]));
+}
+
+$('since').value = '18/04/2019'; // today
+$('since').oninput = render;
+
+$('expenseForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const form = e.target, a = build().find((x) => x.id === form.account.value);
+  if (!a?.acc) return;
+  if (!dateKey(form.date.value)) return alert('ቀኑን በቀን/ወር/ዓ.ም ይጻፉ (የኢትዮጵያ ዘመን አቆጣጠር)።');
+  try {
+    await db.ref(`bank-expenses/${a.bank}/${a.acc}`).push({
+      amount: Number(form.amount.value),
+      reason: form.reason.value.trim(),
+      date: day(dateKey(form.date.value)),
+      timestamp: Date.now(),
+      by: firebase.auth().currentUser.email || ''
+    });
+    $('saved').textContent = `ተቀምጧል: ${birr(Number(form.amount.value))} ከ${a.name} ሂሳብ`;
+    form.amount.value = form.reason.value = '';
+  } catch (err) { alert(err.message); }
+};
+$('expenseForm').date.value = day(toEthiopian(Date.now()));
+
+$('accountForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const typed = form.bank.value.trim();
+  if (!typed || /[.#$\[\]\/]/.test(typed)) return alert('የባንክ ስም ባዶ መሆን ወይም እነዚህን ምልክቶች መያዝ የለበትም: . # $ [ ] /');
+  const bank = Object.keys(data.accounts).find((b) => b.toLowerCase() === typed.toLowerCase()) || typed;
+  const number = form.number.value.trim();
+  try {
+    const result = await db.ref(`banks-acc/${bank}`).transaction((accs) => {
+      accs = accs || {};
+      if (Object.values(accs).some((a) => String(a.number) === number)) return; // duplicate
+      let n = 1;
+      while (accs['acc' + n]) n++;
+      accs['acc' + n] = { name: form.holder.value.trim(), number };
+      return accs;
+    });
+    if (!result.committed) return alert('ይህ የሂሳብ ቁጥር አስቀድሞ አለ።');
+    form.reset();
+  } catch (err) { alert(err.message); }
+};
+
+firebase.auth().onAuthStateChanged(async (user) => {
+  if (!user) return location.href = '../loginpage.html';
+  await window.unlocked; // nothing loads before the code
+  const listen = (path, key) => db.ref(path).on('value',
+    (snap) => { data[key] = snap.val() || {}; render(); },
+    (err) => alert(`${path} ማንበብ አልተቻለም: ${err.message}`));
+  listen('banks-acc', 'accounts');
+  listen('purchases', 'purchases');
+  listen('bank-expenses', 'expenses');
+});
+</script>
+</body>
+</html>
