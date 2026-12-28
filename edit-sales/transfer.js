@@ -1,4 +1,4 @@
-// Stock Transfer: moves stock and records ዋጋ as spending from a bank account
+// Stock Transfer: moves stock and records spending from one or more bank accounts
 firebase.initializeApp({
   apiKey: "AIzaSyBSncXH9TG_q9VyJcn377j7YKESFC-KChI",
   authDomain: "byd-furniture-36585.firebaseapp.com",
@@ -18,25 +18,62 @@ if (!product) {
   $('name').value = product.name || 'Unknown Product';
 }
 
+/* ===== BANK ROWS ===== */
+function addBankRow() {
+  const n = $('bankRows').children.length + 1;
+  const row = document.createElement('div');
+  row.innerHTML = `
+    <label>ባንክ (${n}) (ገንዘብ ከወጣ)</label>
+    <select class="bank"></select>
+    <label>ሂሳብ (${n})</label>
+    <select class="account"></select>
+    <label>ከዚህ ሂሳብ የወጣ (ብር)</label>
+    <input type="number" class="bank-amount" min="0.01" step="0.01">`;
+
+  const bank = row.querySelector('.bank');
+  const account = row.querySelector('.account');
+  bank.append(new Option('ባንክ ይምረጡ', ''),
+    ...Object.keys(banks).map((b) => new Option(b, b)));
+  account.append(new Option('ሂሳብ ይምረጡ', ''));
+
+  bank.onchange = () => {
+    account.replaceChildren(new Option('ሂሳብ ይምረጡ', ''),
+      ...Object.entries(banks[bank.value] || {}).map(([key, a]) =>
+        new Option(`${a.name} - ${a.number}`, key)));
+  };
+  // choosing an account opens the next empty row
+  account.onchange = () => {
+    if (account.value && row === $('bankRows').lastElementChild) addBankRow();
+  };
+
+  $('bankRows').appendChild(row);
+}
+
+function readBanks() {
+  return [...$('bankRows').children].flatMap((row, i) => {
+    const bank = row.querySelector('.bank').value;
+    const account = row.querySelector('.account').value;
+    const amount = Number(row.querySelector('.bank-amount').value);
+    if (!bank && !amount) return []; // empty row
+    if (!bank || !account || !(amount > 0)) {
+      throw new Error(`ባንክ (${i + 1}): ባንክ፣ ሂሳብ እና መጠን ያስገቡ።`);
+    }
+    return [{ bank, account, amount }];
+  });
+}
+
 // no anonymous sign-in: send the person to the login page
 firebase.auth().onAuthStateChanged(async (user) => {
   if (!user) return (window.location.href = '../loginpage.html');
   try {
     const all = (await db.ref('banks-acc').once('value')).val() || {};
     Object.entries(all).forEach(([bank, accounts]) => {
-      if (typeof accounts !== 'object') return; // skips access-code
-      banks[bank] = accounts;
-      $('bank').add(new Option(bank, bank));
+      if (typeof accounts === 'object') banks[bank] = accounts; // skips access-code
     });
+    if (!$('bankRows').children.length) addBankRow();
   } catch (err) {
     alert('ባንኮችን መጫን አልተቻለም: ' + err.message);
   }
-});
-
-$('bank').addEventListener('change', () => {
-  $('account').replaceChildren(new Option('ሂሳብ ይምረጡ', ''));
-  Object.entries(banks[$('bank').value] || {}).forEach(([key, a]) =>
-    $('account').add(new Option(`${a.name} - ${a.number}`, key)));
 });
 
 function ethiopianToday() {
@@ -46,21 +83,29 @@ function ethiopianToday() {
   return `${parts.day.padStart(2, '0')}/${parts.month.padStart(2, '0')}/${parts.year}`;
 }
 
+/* ===== TRANSFER ===== */
 $('addBtn').addEventListener('click', async () => {
   const from = $('fromLocation').value;
   const to = $('toLocation').value;
   const amount = Number($('amount').value);
-  const waga = $('waga').value.trim() === '' ? null : Number($('waga').value);
+  let waga = $('waga').value.trim() === '' ? null : Number($('waga').value);
   const note = $('note').value.trim();
-  const bank = $('bank').value;
-  const account = $('account').value;
 
   if (!from || !to) return alert('❌ ከየት እና ወደ የት እንደሆነ ይምረጡ።');
   if (from === to) return alert('❌ መነሻ እና መድረሻ አንድ ሊሆኑ አይችሉም።');
   if (!Number.isInteger(amount) || amount <= 0) return alert('❌ ትክክለኛ ብዛት ያስገቡ።');
   if (waga !== null && !(waga >= 0)) return alert('❌ ትክክለኛ ዋጋ ያስገቡ።');
-  if (bank && !account) return alert('❌ ሂሳብ ይምረጡ።');
-  if (bank && !(waga > 0)) return alert('❌ ከሂሳቡ የወጣውን ዋጋ ያስገቡ።');
+
+  let payments;
+  try {
+    payments = readBanks();
+  } catch (err) {
+    return alert('❌ ' + err.message);
+  }
+  // if ዋጋ is empty, use the total taken from the banks
+  if (waga === null && payments.length) {
+    waga = Math.round(payments.reduce((t, p) => t + p.amount, 0) * 100) / 100;
+  }
 
   const btn = $('addBtn');
   btn.disabled = true;
@@ -86,7 +131,7 @@ $('addBtn').addEventListener('click', async () => {
     if (!result.committed || !result.snapshot.val()) {
       alert('❌ በቂ ዕቃ የለም። ዝውውሩ አልተደረገም።');
       return;
-    }         
+    }
 
     const record = {
       type: 'transfer', product_code: product.code, product_name: product.name,
@@ -94,19 +139,19 @@ $('addBtn').addEventListener('click', async () => {
       timestamp: Date.now(), date_added: new Date().toISOString()
     };
     if (from !== 'outsider') Object.assign(record, { before_from: before.from, after_from: before.from - amount });
-    if (bank) Object.assign(record, { bank, account });
+    if (payments.length) record.banks = payments;
 
     // the transfer log and the spending are saved together, or not at all
     const updates = { [`stock_transfers/${db.ref('stock_transfers').push().key}`]: record };
-    if (bank) {
-      updates[`bank-expenses/${bank}/${account}/${db.ref('bank-expenses').push().key}`] = {
-        amount: waga,
+    payments.forEach((p) => {
+      updates[`bank-expenses/${p.bank}/${p.account}/${db.ref('bank-expenses').push().key}`] = {
+        amount: p.amount,
         reason: `${product.name} x${amount}${note ? ' - ' + note : ''}`,
         date: ethiopianToday(),
         timestamp: Date.now(),
         by: firebase.auth().currentUser.email || ''
       };
-    }
+    });
     try {
       await db.ref().update(updates);
     } catch (err) {

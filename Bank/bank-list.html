@@ -72,7 +72,7 @@
     <section id="details" hidden>
       <h2 id="heading"></h2>
       <div id="spend">
-        <h2>ወጪዎች</h2>
+        <h2>ግዢ እና ወጪዎች</h2>
         <div class="scroll"><table id="expenses"></table></div>
       </div>
       <h2>ሽያጮች</h2>
@@ -211,8 +211,12 @@ function render() {
   const a = list.find((x) => x.id === selected);
   $('details').hidden = !a;
   if (!a) return;
-  $('heading').textContent = `${a.bank.toUpperCase()}: ${a.name}። ገቢ ${birr(sum(a.sales))}, ወጪ ${birr(sum(a.expenses))}`;
-  $('spend').hidden = !a.acc;
+   $('heading').replaceChildren(`${a.bank.toUpperCase()}: ${a.name}። `);
+  [['ገቢ', sum(a.sales), 'green'], ['ወጪ', sum(a.expenses), 'red'], ['ቀሪ', a.left, 'blue']]
+    .forEach(([label, value, color]) => {
+      el('span', `${label} ${birr(value)}`, $('heading')).style.color = color;
+      $('heading').append(' ');
+    });  $('spend').hidden = !a.acc;
   const newest = (rows) => [...rows].sort((x, y) => y.key - x.key);
   table('expenses', ['ቀን', 'ለምን ወጣ', 'መጠን'],
     newest(a.expenses).map((e) => [day(e.key), e.reason, birr(e.amount)]));
