@@ -1,115 +1,36 @@
-  
-  .product {
-    border: 2px solid #000;
-    border-radius: 10px;
-    overflow: hidden;
-    transition: 0.3s ease;
-    background-color: #fff;
-    height: fit-content;
-  }
-  .products, #loader {
-    transition: opacity 0.3s ease;
-  }
-  
-  .product:hover {
-    transform: scale(1.01);
-  }
-  
-  .product-clicked {
-    border-color: #d91717;
-    border-width: 3px;
-  }
-  
-  .product img {
-    width: 100%;
-    height: auto;
-    display: block;
-  }
-  
-  .product h1 {
-    text-align: center;
-    color: #d91717;
-    font-weight: bold;
-    font-size: 1.2rem;
-    margin: 10px 0;
-  }
-  
-  .choices {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr 1fr;
-    border-top: 1px solid #ddd;
-  }
-  
-  .choice {
-    text-align: center;
-    padding: 10px;
-    transition: 0.3s;
-    border-right: 1px solid #ddd;
-    background: #fafafa;
-  }
-  
-  .choice:last-child {
-    border-right: none;
-  }
-  
-  .choice:hover {
-    background-color: #eee;
-    cursor: pointer;
-  }
-  
-  .choice.selected {
-    background-color: #d91717;
-    color: white;
-  }
-  
-  .choice h2 {
-    margin: 5px 0;
-    font-size: 1rem;
-  }
-  
+:root { --red:#d91717; --dark-red:#980e0e; --line:#d8dbe0; --soft:#f5f6f8; --ink:#1f2328; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--soft); color:var(--ink); font-family:'Poppins','Noto Sans Ethiopic',sans-serif; }
+.products { max-width:1400px; margin:0 auto; padding:8px 16px 48px; transition:opacity .3s; }
 
-/*button*/
-.action-btn,.action-btn-sub{
-  background-color: #d91717;
-  color: white;
-  border: none;
-  padding: 10px;
-  font-size: 16px;
-  border-radius: 6px;
-  cursor: pointer;
-  margin-top: 12px;
-  transition: background-color 0.3s ease;
-}
-.action-btn,.action-btn-sub{
-  width: 50%;
-  margin-left: 80px;
-}
+/* category bars */
+.group-title { display:flex; justify-content:space-between; align-items:center; margin:16px 0 0; padding:14px 18px; background:#fff; border:1px solid var(--line); border-left:6px solid var(--red); border-radius:8px; font-size:1.2rem; cursor:pointer; }
+.group-title:hover { border-color:var(--red); }
+.group-title::after { content:"−"; color:var(--red); font-size:1.6rem; line-height:1; }
+.group-title:has(+ .group-content.hidden)::after { content:"+"; }
 
-.action-btn:hover, .action-btn-sub:hover{
-  background-color: #980e0e;
-}
+.group-content { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr)); gap:20px; padding:20px 0; }
+.hidden { display:none; }
 
-.group-title {
-  margin-top: 40px;
-  color: #333;
-  font-size: 1.5rem;
-  cursor: pointer;
-  grid-column: 1 / -1;
-  background-color: #f1f1f1;
-  padding: 10px;
-  border-radius: 6px;
-  transition: background-color 0.3s ease;
-}
-.group-title:hover {
-  background-color: #ddd;
-}
-.group-content {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(375px, 1fr));
-  gap: 40px;
-  padding: 20px;
-}
+.products { width:100%; align-self:stretch; }
+.group-title { padding:20px 24px; font-size:1.35rem; }
+/* product cards */
+.product { display:flex; flex-direction:column; overflow:hidden; background:#fff; border:2px solid var(--ink); border-radius:10px; }
+.product-clicked { border-color:var(--red); box-shadow:0 0 0 2px var(--red); }
+.product img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-bottom:1px solid var(--line); }
+.product h1 { margin:12px; text-align:center; white-space:pre-line; overflow-wrap:anywhere; color:var(--red); font-size:1.1rem; }
 
-.hidden {
-  display: none;
-}
+/* location buttons fill every row */
+.choices { display:flex; flex-wrap:wrap; gap:1px; margin-top:auto; padding-top:1px; background:var(--line); }
+.choice { flex:1 0 calc(25% - 1px); padding:8px 4px; text-align:center; background:#fafafa; cursor:pointer; }
+.choice:hover { background:#ececec; }
+.choice.selected { background:var(--red); color:#fff; }
+.choice h2 { margin:2px 0; font-size:.85rem; }
+
+/* submit button */
+.action-btn, .action-btn-sub { padding:10px 28px; border:0; border-radius:8px; background:var(--red); color:#fff; font:600 16px 'Poppins',sans-serif; cursor:pointer; }
+.action-btn:hover, .action-btn-sub:hover { background:var(--dark-red); }
+
+/* loader */
+#loader::before { content:""; width:44px; height:44px; border-radius:50%; border:5px solid #f3caca; border-top-color:var(--red); animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }

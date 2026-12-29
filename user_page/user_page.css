@@ -1,56 +1,24 @@
-.users {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    width: 95%;
-    margin-top: 10px;
-  }
-  #loader,
-.users {
-  transition: opacity 0.3s ease;
-}
+:root { --red:#d91717; --ink:#1f2328; --muted:#646a73; --line:#d8dbe0; --soft:#f5f6f8; }
+body { margin:0; background:var(--soft); color:var(--ink); font-family:'Poppins','Noto Sans Ethiopic',sans-serif; }
+.page { padding:24px 0 48px; }
 
-  .user {
-    border: black solid 2px;
-    padding: 20px;
-    margin-left: 30px;
-    border-radius: 5px;
-    height: max-content;
-    margin-top: 30px;
-  }
-  .user h1 {
-    font-size: 23px;
-  }
-  .user h2 {
-    font-size: 18px;
-    color: #d91717;
-  }
-  .user h3 {
-    font-size: 18px;
-    color: rgb(215, 141, 4);
-  }
-  .user:hover {
-    background-color: rgb(222, 221, 221);
-    cursor: pointer;
-  }
-  .fa-plus {
-    font-size: 50px;
-  }
+.actions { max-width:960px; margin:0 auto; padding:0 16px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.actions a { padding:14px; border:2px solid var(--red); border-radius:10px; text-align:center; text-decoration:none; font-weight:600; color:var(--red); background:#fff; }
+.actions a::before { content:"+ "; }
+.actions a:first-child { background:var(--red); color:#fff; }
 
+.users { display:grid; grid-template-columns:repeat(4,1fr); width:95%; margin:10px auto 0; }
+.user { border:black solid 2px; padding:20px; margin:30px 0 0 30px; border-radius:5px; background:#fff; overflow-wrap:anywhere; }
+.user h1 { font-size:23px; }
+.user h2 { font-size:18px; color:#d91717; }
+.user h3 { font-size:18px; color:rgb(215,141,4); }
+.user:hover { background-color:rgb(222,221,221); cursor:pointer; }
+.user:focus-visible, .actions a:focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
 
-@media (max-width: 848px) {
-  .users {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    width: 95%;
-    margin-top: 10px;
-  }
-}
-@media (max-width: 544px) {
-  .users {
-    display: grid;
-    grid-template-columns: repeat(1, 1fr);
-    width: 95%;
-    margin-top: 10px;
-  }
-  
-}
+#loader { padding:60px 16px; text-align:center; color:var(--muted); }
+#loader::before { content:""; display:block; width:44px; height:44px; margin:0 auto 14px; border-radius:50%; border:5px solid #f3caca; border-top-color:var(--red); animation:spin .8s linear infinite; }
+#loader.done::before { display:none; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+@media (max-width:848px) { .users { grid-template-columns:repeat(2,1fr); } }
+@media (max-width:544px) { .actions, .users { grid-template-columns:1fr; } }

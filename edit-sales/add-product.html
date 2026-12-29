@@ -1,149 +1,81 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Stock Transfer</title>
-  <link rel="stylesheet" href="../common/header.css" />
+  <link rel="stylesheet" href="../common/header.css">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
   <script src="../common/common.js"></script>
-
   <style>
-    body {
-      font-family: 'Poppins', sans-serif;
-      padding: 20px;
-      background: #f8f8f8;
-    }
-
-    .form-container {
-      background: white;
-      max-width: 500px;
-      margin: 40px auto;
-      padding: 30px;
-      border-radius: 10px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-    }
-
-    h2 {
-      text-align: center;
-      margin-bottom: 20px;
-      color: #333;
-    }
-
-    label {
-      display: block;
-      margin-top: 15px;
-      font-weight: bold;
-      color: #555;
-    }
-
-    input, select, textarea {
-      width: 100%;
-      padding: 10px;
-      margin-top: 5px;
-      border: 1px solid #ddd;
-      border-radius: 6px;
-      font-size: 14px;
-      box-sizing: border-box;
-      font-family: inherit;
-    }
-
-    textarea {
-      min-height: 90px;
-      resize: vertical;
-    }
-
-    input:focus, select:focus, textarea:focus {
-      outline: none;
-      border-color: #28a745;
-      box-shadow: 0 0 5px rgba(40, 167, 69, 0.3);
-    }
-
-    input[disabled] {
-      background-color: #f0f0f0;
-      cursor: not-allowed;
-    }
-
-    button {
-      margin-top: 25px;
-      background-color: #28a745;
-      color: white;
-      padding: 12px;
-      width: 100%;
-      border: none;
-      border-radius: 6px;
-      font-size: 16px;
-      font-weight: bold;
-      cursor: pointer;
-      transition: background-color 0.3s;
-    }
-
-    button:hover {
-      background-color: #218838;
-    }
-
-    button:active {
-      background-color: #1e7e34;
-    }
-
-    .error-message {
-      color: #dc3545;
-      font-size: 12px;
-      margin-top: 3px;
-    }
-
-    .loading {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
+    :root { --red:#d91717; --dark-red:#980e0e; --line:#d8dbe0; --soft:#f5f6f8; --ink:#1f2328; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--soft); color:var(--ink); font-family:'Poppins','Noto Sans Ethiopic',sans-serif; }
+    .form-container { max-width:640px; margin:24px auto 48px; padding:28px; background:#fff; border-top:8px solid var(--red); border-radius:4px 4px 14px 14px; box-shadow:0 12px 40px rgba(31,35,40,.12); }
+    h2 { margin:0 0 8px; color:var(--red); }
+    label { display:block; margin-top:16px; font-size:14px; font-weight:600; }
+    input, select, textarea { width:100%; min-width:0; height:46px; margin-top:6px; padding:0 12px; border:1.5px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; font-size:16px; }
+    textarea { height:auto; min-height:90px; padding:10px 12px; resize:vertical; }
+    input:focus, select:focus, textarea:focus { outline:2px solid var(--red); border-color:transparent; }
+    input:disabled { background:var(--soft); font-weight:600; }
+    .route { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+    #bankRows > div { margin-top:20px; padding:0 16px 16px; background:var(--soft); border:1px solid var(--line); border-radius:10px; }
+    #addBtn { width:100%; margin-top:24px; padding:14px; border:0; border-radius:8px; background:var(--red); color:#fff; font:600 16px 'Poppins',sans-serif; cursor:pointer; }
+    #addBtn:hover { background:var(--dark-red); }
+    #addBtn:disabled { opacity:.6; cursor:not-allowed; }
+    @media (max-width:544px) { .form-container { margin:10px; padding:18px; } .route { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
+  <header class="header"><div></div><img src="../byd.png" alt="BYD Furniture Logo" class="logo"><div></div></header>
 
-  <div class="form-container">
+  <main class="form-container">
     <h2>📦 Stock Transfer</h2>
-    
-    <label>Product</label>
-    <input type="text" id="name" disabled />
 
-    <label>Transfer From</label>
-    <select id="fromLocation">
-      <option value="">-- Select Location --</option>
-      <option value="store">📦 Store</option>
-      <option value="suq">🏪 Suq</option>
-      <option value="phoenix_suq">🏪 Phoenix</option>
-      <option value="store_72">📦 Store 72</option>
-      <option value="store_49">📦 Store 49</option>
-      <option value="bulubula">📦 Bulubula</option>
-      <option value="store_extra">📦 Store Extra</option>
-      <option value="outsider">🚚 Outsider (Incoming)</option>
-    </select>
+    <label for="name">Product</label>
+    <input type="text" id="name" disabled>
 
-    <label>Transfer To</label>
-    <select id="toLocation">
-      <option value="">-- Select Location --</option>
-      <option value="store">📦 Store</option>
-      <option value="suq">🏪 Suq</option>
-      <option value="phoenix_suq">🏪 Phoenix</option>
-      <option value="store_72">📦 Store 72</option>
-      <option value="store_49">📦 Store 49</option>
-      <option value="bulubula">📦 Bulubula</option>
-      <option value="store_extra">📦 Store Extra</option>
-    </select>
+    <div class="route">
+      <label>የወጣው ኬት ነው
+        <select id="fromLocation">
+          <option value="">-- Select Location --</option>
+          <option value="store">📦 Store</option>
+          <option value="suq">🏪 Suq</option>
+          <option value="phoenix_suq">🏪 Phoenix</option>
+          <option value="store_72">📦 Store 72</option>
+          <option value="store_49">📦 Store 49</option>
+          <option value="bulubula">📦 Bulubula</option>
+          <option value="store_extra">📦 Store Extra</option>
+          <option value="outsider">🚚 Outsider (Incoming)</option>
+        </select>
+      </label>
+      <label>ወዴት ነው የሄደው
+        <select id="toLocation">
+          <option value="">-- Select Location --</option>
+          <option value="store">📦 Store</option>
+          <option value="suq">🏪 Suq</option>
+          <option value="phoenix_suq">🏪 Phoenix</option>
+          <option value="store_72">📦 Store 72</option>
+          <option value="store_49">📦 Store 49</option>
+          <option value="bulubula">📦 Bulubula</option>
+          <option value="store_extra">📦 Store Extra</option>
+        </select>
+      </label>
+    </div>
 
-    <label>Amount to Transfer</label>
-    <input type="number" id="amount" min="1" placeholder="Enter amount" />
-   <div id="bankRows"></div>
+    <label for="amount">ስንት ፍሬ ነው | Amount</label>
+    <input type="number" id="amount" min="1" placeholder="Enter amount">
 
-    
-    <select id="account"><option value="">ሂሳብ ይምረጡ</option></select>
+    <div id="bankRows"></div>
+
     <label for="waga">ዋጋ (Optional)</label>
-    <input type="number" id="waga" step="any" placeholder="Enter ዋጋ (optional)" />
+    <input type="number" id="waga" step="any" placeholder="Enter ዋጋ (optional)">
 
     <label for="note">Note (Optional)</label>
     <textarea id="note" placeholder="Add a note about this transfer..."></textarea>
 
     <button id="addBtn">Complete Transfer</button>
-  </div>
+  </main>
 
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
