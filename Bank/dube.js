@@ -40,6 +40,14 @@
       a.bought = a.capital + sum(full.expenses);
       a.left = a.bought - sum(a.payments); // still owed
     });
+    const from = all ? 0 : dateKey($('since').value);
+    list.filter((a) => a.acc && !isDube(a)).forEach((a) => {
+      const extra = Object.values(data.incomes?.[a.bank]?.[a.acc] || {})
+        .map((x) => ({ amount: x.amount, customerName: x.reason, nameofseller: 'ሌላ ገቢ', key: dateKey(x.date) }))
+        .filter((x) => !from || x.key >= from);
+      a.sales = [...a.sales, ...extra];
+      a.left += sum(extra);
+    });
     return list;
   };
 
@@ -55,7 +63,7 @@
     const cash = list.filter((a) => !isDube(a));
 
     $('totals').replaceChildren();
-    [['ከሽያጭ የገባ', sum(cash.flatMap((a) => a.sales))],
+    [['ገቢ', sum(cash.flatMap((a) => a.sales))],
      ['ወጪ', sum(cash.flatMap((a) => a.expenses))],
      ['ቀሪ', cash.reduce((t, a) => t + a.left, 0)],
      ['ያልተከፈለ ዱቤ', list.filter(isDube).reduce((t, a) => t + a.left, 0)]]
@@ -81,6 +89,11 @@
       $('list').append(title, ...creditNodes); // credit goes last
     }
 
+    const chosen = $('earnTo').value;
+    $('earnTo').replaceChildren(...[...$('spendFrom').options]
+      .filter((o) => !o.value.startsWith('dube|')).map((o) => new Option(o.text, o.value)));
+    $('earnTo').value = chosen;
+
     const a = list.find((x) => x.id === selected);
     if (!a) return;
     const credit = isDube(a);
@@ -94,6 +107,52 @@
     paintExpenses(newest(credit ? [...a.expenses, ...a.payments] : a.expenses));
   };
   $('since').oninput = render;
+
+  document.head.insertAdjacentHTML('beforeend', `<style>
+    #incomeBox { border-color:#157a3b; }
+    #incomeForm label { display:flex; flex-direction:column; gap:4px; flex:1 1 180px; min-width:0; font-weight:600; font-size:14px; }
+    #incomeForm label > * { flex:none; width:100%; font-weight:400; }
+    #incomeForm button { align-self:flex-end; background:#157a3b; }
+  </style>`);
+  document.querySelector('.spendBox').insertAdjacentHTML('afterend', `<section class="spendBox" id="incomeBox">
+    <h2>ገቢ ይመዝግቡ</h2>
+    <form id="incomeForm">
+      <label>1. ሂሳብ<select name="account" id="earnTo" required></select></label>
+      <label>2. መጠን (ብር)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label>3. ከምን ገባ<input name="reason" required></label>
+      <label>4. ቀን<input name="date" placeholder="ቀን/ወር/ዓ.ም" required></label>
+      <button>ገቢውን አስቀምጥ</button>
+    </form>
+    <p id="earned" role="status"></p>
+  </section>`);
+  $('sales').parentElement.previousElementSibling.textContent = 'ሽያጮች እና ገቢዎች';
+  $('incomeForm').date.value = day(toEthiopian(Date.now()));
+  $('incomeForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const form = e.target, a = build().find((x) => x.id === form.account.value);
+    if (!a?.acc) return;
+    if (!dateKey(form.date.value)) return alert('ቀኑን በቀን/ወር/ዓ.ም ይጻፉ (የኢትዮጵያ ዘመን አቆጣጠር)።');
+    try {
+      await db.ref(`bank-incomes/${a.bank}/${a.acc}`).push({
+        amount: Number(form.amount.value),
+        reason: form.reason.value.trim(),
+        date: day(dateKey(form.date.value)),
+        timestamp: Date.now(),
+        by: firebase.auth().currentUser.email || ''
+      });
+      $('earned').textContent = `ተቀምጧል: ${birr(Number(form.amount.value))} ወደ ${a.name} ሂሳብ`;
+      form.amount.value = form.reason.value = '';
+    } catch (err) { alert(err.message); }
+  };
+
+  firebase.auth().onAuthStateChanged(async (user) => {
+    if (!user) return;
+    await window.unlocked;
+    db.ref('bank-incomes').on('value', (snap) => {
+      data.incomes = snap.val() || {};
+      if (!document.querySelector('main').classList.contains('loading')) render();
+    }, (err) => alert('bank-incomes ማንበብ አልተቻለም: ' + err.message));
+  });
 
   // no transfers to or from the credit bank
   const startTransfer = $('transferStart').onclick;
