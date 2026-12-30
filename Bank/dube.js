@@ -10,7 +10,7 @@
     #details.credit { background:#fffaec; border:2px dashed #c98200; }
     tr.dubePaid td { background:#d4f4dd; }
     #dubeOpen, #dubeForm button.save { background:#157a3b; color:#fff; border:0; cursor:pointer; font-weight:600; }
-    #dubeModal { width:min(95vw,460px); border:0; border-top:8px solid #157a3b; border-radius:14px; padding:24px; }
+    #dubeModal { position:fixed; inset:0; margin:auto; height:fit-content; max-height:90vh; overflow:auto; width:min(95vw,460px); border:0; border-top:8px solid #157a3b; border-radius:14px; padding:24px; }
     #dubeModal::backdrop { background:rgba(0,0,0,.5); }
     #dubeForm { flex-direction:column; }
     #dubeForm label { display:flex; flex-direction:column; gap:4px; font-weight:600; font-size:14px; }
