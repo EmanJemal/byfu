@@ -5,360 +5,253 @@ const cors = require('cors');
 const bodyParser = require('body-parser');
 const TelegramBot = require('node-telegram-bot-api');
 const admin = require('firebase-admin');
-const fetch = require('node-fetch');
-const crypto = require('crypto');
-const { authenticator } = require('otplib');
-const qrcode = require('qrcode');
 
 // ─── Config & Setup ─────────────────────────────────────────────
 const app = express();
 const PORT = process.env.PORT || 3000;
 const TOKEN = process.env.TOKEN;
-// Long random secret needed to view a TOTP QR code. Unset = setup disabled.
-const SETUP_KEY = process.env.SETUP_KEY || '';
 
 const adminChats = [
-  { id: process.env.ADMIN_1_CHAT_ID },
-  { id: process.env.ADMIN_2_CHAT_ID }
+  { id: process.env.ADMIN_1_CHAT_ID, code: '' },
+  { id: process.env.ADMIN_2_CHAT_ID, code: '' }
+];
+const tsedi = [
+ { id: process.env.ADMIN_3_CHAT_ID, code: '' }//113 si
+];
+const amana = [
+  { id: process.env.ADMIN_2_CHAT_ID, code: '' }//58
+];
+const arafat = [
+  { id: process.env.ADMIN_1_CHAT_ID, code: '' }//51
 ];
 
-const loginAdmins = {
-  tsedi: process.env.ADMIN_3_CHAT_ID,
-  Amana: process.env.ADMIN_2_CHAT_ID,
-  Arafat: process.env.ADMIN_1_CHAT_ID
-};
-
-const allowedUsers = [
-  process.env.ADMIN_CHAT_ID,
-  process.env.ADMIN_1_CHAT_ID,
-  process.env.ADMIN_2_CHAT_ID,
-  process.env.ADMIN_3_CHAT_ID
-].map(Number).filter(Boolean);
-
-const isAllowed = (chatId) => allowedUsers.includes(chatId);
-
-// ─── Small helpers ──────────────────────────────────────────────
+// ─── Small helpers (added) ──────────────────────────────────────
+// Never log a raw error / raw response object — those can be huge,
+// circular structures (this is what was flooding the Railway logs).
 function logErr(label, err) {
   console.error(label, err?.message || err);
 }
 
+// Safe date formatter — avoids "Invalid Date" showing up in captions
+function formatDate(value) {
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return 'N/A';
+  return d.toLocaleString();
+}
+
+// Safely send a photo, falling back to text, and never throw/log raw objects
 async function safeSendPhoto(chatId, photo, options) {
   try {
-    await bot.sendPhoto(chatId, photo, options);
+    if (photo) {
+      await bot.sendPhoto(chatId, photo, options);
+    } else {
+      await bot.sendMessage(chatId, options.caption || '', {
+        parse_mode: options.parse_mode
+      });
+    }
   } catch (err) {
-    logErr(`❌ Failed to send photo to ${chatId}:`, err);
+    logErr(`❌ Failed to send photo/message to ${chatId}:`, err);
     try {
-      // Plain text, so a bad Markdown character can't break the fallback too
-      await bot.sendMessage(chatId, options.caption || '(message failed to send)');
+      await bot.sendMessage(chatId, options.caption || '(message failed to send)', {
+        parse_mode: options.parse_mode
+      });
     } catch (err2) {
       logErr(`❌ Fallback message also failed for ${chatId}:`, err2);
     }
   }
 }
 
-// ─── Security helpers ───────────────────────────────────────────
-// Only simple strings are allowed in Firebase paths
-const isSafeId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
-
-function safeEqual(a, b) {
-  const hash = (v) => crypto.createHash('sha256').update(String(v)).digest();
-  return crypto.timingSafeEqual(hash(a), hash(b));
-}
-
-// In-memory limiter: max requests per IP per time window
-function rateLimit(max, windowMs) {
-  const hits = new Map();
-  setInterval(() => hits.clear(), windowMs).unref();
-  return (req, res, next) => {
-    const count = (hits.get(req.ip) || 0) + 1;
-    hits.set(req.ip, count);
-    if (count > max) {
-      return res.status(429).json({ success: false, message: 'Too many attempts. Try again later.' });
-    }
-    next();
-  };
-}
-
-function requireSetupKey(req, res, next) {
-  const given = req.get('x-setup-key');
-  if (!SETUP_KEY || !given || !safeEqual(given, SETUP_KEY)) {
-    return res.status(401).json({ success: false, message: 'Unauthorized' });
-  }
-  next();
-}
-
-const CODE_TTL_MS = 5 * 60 * 1000;
-const MAX_CODE_ATTEMPTS = 5;
-
-// ─── CORS & body parsing ────────────────────────────────────────
+// ─── CORS Setup ────────────────────────────────────────────────
 const allowedOrigins = [
-  'https://byd-kappa.vercel.app',
+  'https://byd-kappa.vercel.app', 
   'http://127.0.0.1:5500',
   'http://localhost:5500',
   'http://localhost:3000',
   'http://127.0.0.1:3000'
 ];
 
-app.set('trust proxy', 1); // Railway sits behind one proxy
 app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    callback(new Error('Not allowed by CORS'));
+  origin: function (origin, callback) {
+    // Allow requests with no origin (like curl or mobile apps)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    } else {
+      return callback(new Error('Not allowed by CORS'));
+    }
   },
   methods: ['GET', 'POST'],
   credentials: false
 }));
-app.use(bodyParser.json({ limit: '10kb' }));
+
+
+app.use(bodyParser.json());
 
 // ─── Firebase Setup ────────────────────────────────────────────
 try {
-  const jsonStr = Buffer.from(process.env.FIREBASE_CONFIG_BASE64, 'base64').toString('utf8');
+  const base64 = process.env.FIREBASE_CONFIG_BASE64;
+  const jsonStr = Buffer.from(base64, 'base64').toString('utf8');
+  const serviceAccount = JSON.parse(jsonStr);
+
   admin.initializeApp({
-    credential: admin.credential.cert(JSON.parse(jsonStr)),
+    credential: admin.credential.cert(serviceAccount),
     databaseURL: 'https://byd-furniture-36585-default-rtdb.firebaseio.com'
   });
-  console.log('✅ Firebase initialized');
+
+  console.log("✅ Firebase initialized");
 } catch (err) {
-  console.error('❌ Firebase config error:', err.message);
+  console.error("❌ Firebase config error:", err.message);
   process.exit(1);
 }
 
 const db = admin.database();
 
-// ─── Telegram Bot Setup ────────────────────────────────────────
-const bot = new TelegramBot(TOKEN, { polling: true });
-bot.on('polling_error', (err) => logErr('❌ Polling error:', err));
+const { createHash } = require('crypto');
+const imageHash = require('image-hash');
+const fetch = require('node-fetch');
 
-const screenshotSessions = {};
+function hashImageBuffer(buffer) {
+  return new Promise((resolve, reject) => {
+    imageHash.hash(buffer, 16, true, (err, hash) => {
+      if (err) return reject(err);
+      resolve(hash);
+    });
+  });
+}
+
+function hammingDistance(a, b) {
+  let dist = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) dist++;
+  }
+  return dist;
+}
+
+async function findMatchingProductByImage(buffer) {
+  const uploadedHash = await hashImageBuffer(buffer);
+  const snapshot = await db.ref('products').once('value');
+  const products = snapshot.val();
+
+  if (!products) return null;
+
+  for (const [key, product] of Object.entries(products)) {
+    if (product.imageHash) {
+      const distance = hammingDistance(uploadedHash, product.imageHash);
+      if (distance < 5) {
+        return { key, product };
+      }
+    }
+  }
+
+  return null;
+}
+
 
 const purchaseStartTime = Date.now();
 
-// ─── Low-stock alerts ───────────────────────────────────────────
-const LOCATIONS = {
-  suq: { label: '🏪 Suq', field: 'amount_suq' },
-  store: { label: '📦 Store', field: 'amount_store' },
-  phoenix_suq: { label: '🏪 Phoenix Suq', field: 'amount_phoenix_suq' },
-  store_72: { label: '🏬 Store 72', field: 'amount_store_72' }
+// ─── Location display helpers (added, includes Store 72) ───────
+const LOCATION_LABELS = {
+  suq: '🏪 Suq',
+  store: '📦 Store',
+  phoenix_suq: '🏪 Phoenix Suq',
+  store_72: '🏬 Store 72'
 };
 
-let lowLevels = {};            // e.g. { suq: 3 }. Missing or 0 = alerts off
-const lastSeen = new Map();    // product key -> last known product
+const LOCATION_FIELD = {
+  suq: 'amount_suq',
+  store: 'amount_store',
+  phoenix_suq: 'amount_phoenix_suq',
+  store_72: 'amount_store_72'
+};
 
-db.ref('settings/low_stock').on('value', (snap) => { lowLevels = snap.val() || {}; });
+// Returns the product using this code, or null if the code is free
+async function findProductByCode(code, ignoreKey = null) {
+  const snapshot = await db.ref('products').once('value');
+  const products = snapshot.val() || {};
+  const wanted = String(code).trim();
 
-// null when the product has no number for this location
-function amountAt(product, field) {
-  const n = parseInt(product?.[field], 10);
-  return Number.isNaN(n) ? null : n;
-}
-
-db.ref('products').on('child_added', (snap) => lastSeen.set(snap.key, snap.val()));
-db.ref('products').on('child_removed', (snap) => lastSeen.delete(snap.key));
-
-db.ref('products').on('child_changed', async (snap) => {
-  const before = lastSeen.get(snap.key);
-  const product = snap.val();
-  lastSeen.set(snap.key, product);
-
-  // Alert only at the moment an amount drops below the level, not on every later change
-  const lines = [];
-  for (const [id, { label, field }] of Object.entries(LOCATIONS)) {
-    const level = lowLevels[id];
-    const was = amountAt(before, field);
-    const now = amountAt(product, field);
-    if (level && was !== null && now !== null && was >= level && now < level) {
-      lines.push(`${label}: ${now} left (level ${level})`);
+  for (const [key, product] of Object.entries(products)) {
+    if (key !== ignoreKey && String(product?.code ?? '').trim() === wanted) {
+      return { key, ...product };
     }
   }
-  if (!lines.length) return;
-
-  const text = `⚠️ Low stock\n${product.name} (code ${product.code})\n${lines.join('\n')}`;
-  for (const { id: chatId } of adminChats) {
-    try {
-      await bot.sendMessage(chatId, text);
-    } catch (err) {
-      logErr(`❌ Low-stock alert to ${chatId} failed:`, err);
-    }
-  }
-});
-
-// ─── Shared helper: long lists in several messages ──────────────
-async function sendLines(chatId, lines) {
-  let part = '';
-  for (const line of lines) {
-    if (part && part.length + line.length > 3500) {
-      await bot.sendMessage(chatId, part);
-      part = '';
-    }
-    part += `${line}\n`;
-  }
-  if (part) await bot.sendMessage(chatId, part);
+  return null;
 }
-
-async function notifyAdmins(lines, skipChatId) {
-  for (const { id } of adminChats) {
-    if (!id || Number(id) === skipChatId) continue;
-    try {
-      await sendLines(id, lines);
-    } catch (err) {
-      logErr(`❌ Message to ${id} failed:`, err);
-    }
-  }
-}
-
-// ─── Customer credit (dube) ─────────────────────────────────────
-const DUBE_DAYS = Number(process.env.DUBE_DAYS) || 30; // days until a debt is overdue
-const DAY_MS = 24 * 60 * 60 * 1000;
-const toAmount = (v) => Number(String(v ?? '').replace(/,/g, '').trim()) || 0;
-const balance = (d) => Math.round((d.amount - (d.paid || 0)) * 100) / 100;
-const shortDate = (ms) => new Date(ms).toLocaleDateString('en-GB', { timeZone: 'Africa/Addis_Ababa' });
-
-// Kept in sync so payment transactions see the real data
-db.ref('dube').on('value', () => {});
-
-async function createDebt({ name, amount, dueAt, seller = null }) {
-  const counter = await db.ref('settings/dube_counter').transaction(n => (n || 0) + 1);
-  const id = `D${counter.snapshot.val()}`;
-  await db.ref(`dube/${id}`).set({ name, amount, paid: 0, dueAt, seller, createdAt: Date.now() });
-  return id;
-}
-
-async function openDebts() {
-  const all = (await db.ref('dube').once('value')).val() || {};
-  return Object.entries(all)
-    .map(([id, d]) => ({ id, ...d }))
-    .filter(d => balance(d) > 0)
-    .sort((a, b) => a.dueAt - b.dueAt);
-}
-
-function debtLine(d) {
-  const late = Math.floor((Date.now() - d.dueAt) / DAY_MS);
-  const status = Date.now() > d.dueAt ? `🔴 overdue ${late} day(s)` : `due ${shortDate(d.dueAt)}`;
-  return `${d.id} | ${d.name} | ${balance(d)} Birr | ${status}`;
-}
-
-// Add a debt for each new sale that has dube. The start time is saved in the
-// database, so sales made while the server is offline are still picked up.
-async function watchSalesForDube() {
-  const start = (await db.ref('settings/dube_start').transaction(t => t || Date.now())).snapshot.val();
-  db.ref('purchases').on('child_added', async (snap) => {
-    try {
-      const sale = snap.val();
-      const amount = toAmount(sale?.dube);
-      const soldAt = new Date(sale?.date).getTime();
-      if (amount <= 0 || !(soldAt >= start)) return;
-
-      // Claim the sale first, so a restart can't add it twice
-      const claim = await db.ref(`dube_imported/${snap.key}`).transaction(v => (v ? undefined : true));
-      if (!claim.committed) return;
-
-      await createDebt({
-        name: sale.customerName || 'Unknown',
-        amount,
-        dueAt: soldAt + DUBE_DAYS * DAY_MS,
-        seller: sale.nameofseller || null
-      });
-    } catch (err) {
-      logErr('❌ Failed to record dube:', err);
-    }
-  });
-}
-watchSalesForDube().catch(err => logErr('❌ Dube watcher failed:', err));
-
-// Once a day, from 9:00 Addis Ababa time, remind admins about overdue debts
-async function sendDubeReminders() {
-  const local = new Date(Date.now() + 3 * 60 * 60 * 1000); // UTC+3
-  if (local.getUTCHours() < 9) return;
-  const today = local.toISOString().slice(0, 10);
-  const claim = await db.ref('settings/dube_last_reminder').transaction(d => (d === today ? undefined : today));
-  if (!claim.committed) return;
-
-  const late = (await openDebts()).filter(d => Date.now() > d.dueAt);
-  if (!late.length) return;
-  const total = late.reduce((sum, d) => sum + balance(d), 0);
-  await notifyAdmins([`⏰ Overdue dube: ${late.length} debt(s), ${total} Birr`, ...late.map(debtLine)]);
-}
-setInterval(() => sendDubeReminders().catch(err => logErr('❌ Reminder failed:', err)), 30 * 60 * 1000);
-
-// ─── Stock count ────────────────────────────────────────────────
-const countSessions = {};
-
-// Each line is "code quantity". A code sent again replaces the earlier number.
-async function handleCount(msg, chatId, session) {
-  if (!msg.text) return bot.sendMessage(chatId, '❌ Send: code quantity');
-  const products = [...lastSeen.values()];
-  const replies = [];
-
-  for (const line of msg.text.split('\n').map(l => l.trim()).filter(Boolean)) {
-    const match = line.match(/^(\S+)\s+(\d+)$/);
-    if (!match) { replies.push(`❌ "${line}" (use: code quantity)`); continue; }
-    const [, code, qty] = match;
-    const product = products.find(p => String(p.code ?? '').trim() === code);
-    if (!product) { replies.push(`❌ No product with code ${code}`); continue; }
-
-    session.items[code] = {
-      name: product.name || 'Unnamed',
-      counted: Number(qty),
-      // System number at the moment of counting
-      system: amountAt(product, LOCATIONS[session.location].field) || 0
-    };
-    replies.push(`✔️ ${code} ${product.name}: ${qty}`);
-  }
-  if (replies.length) await sendLines(chatId, replies);
-}
-
-async function finishCount(msg, chatId) {
-  const session = countSessions[chatId];
-  if (!session) return bot.sendMessage(chatId, 'ℹ️ No count in progress. Start with /count suq');
-  const counted = Object.entries(session.items);
-  if (!counted.length) return bot.sendMessage(chatId, '❌ Nothing counted yet. Send: code quantity');
-
-  const { label, field } = LOCATIONS[session.location];
-  const diffs = counted
-    .filter(([, i]) => i.counted !== i.system)
-    .map(([code, i]) => {
-      const diff = i.counted - i.system;
-      return `${code} ${i.name}: system ${i.system}, counted ${i.counted} (${diff > 0 ? '+' : ''}${diff})`;
-    });
-  const missed = [...lastSeen.values()]
-    .filter(p => amountAt(p, field) > 0 && !session.items[String(p.code ?? '').trim()])
-    .map(p => `${p.code} ${p.name}: system ${amountAt(p, field)}`);
-
-  await db.ref('stock_counts').push({
-    location: session.location, items: session.items, by: chatId, finishedAt: Date.now()
-  });
-  delete countSessions[chatId];
-
-  const report = [
-    `📋 Stock count: ${label}`,
-    `Counted: ${counted.length} | Different: ${diffs.length} | Not counted: ${missed.length}`,
-    ...(diffs.length ? ['', 'DIFFERENCES', ...diffs] : ['', '✅ All counted items match.']),
-    ...(missed.length ? ['', 'NOT COUNTED (system shows stock)', ...missed] : []),
-    '', `By: ${msg.from.first_name || chatId}`
-  ];
-  await sendLines(chatId, report);
-  await notifyAdmins(report, chatId);
-}
-
-// ─── Forward payment screenshots of new purchases ───────────────
+// ─── Listen for new purchases ─────────────────────────────────────────────
 db.ref('purchases').on('child_added', async (snapshot) => {
   const purchase = snapshot.val();
+  const key = snapshot.key;
+
   if (!purchase || new Date(purchase.date).getTime() < purchaseStartTime) return;
 
-  const { customerName, screenshotIds = [] } = purchase;
-  if (!screenshotIds.length) return;
+  const {
+    customerName,
+    date,
+    screenshotIds = [],
+    products = [],
+    dube,
+    nameofseller,
+    overallQabd
+  } = purchase;
 
-  // Give the frontend time to finish saving
-  await new Promise(resolve => setTimeout(resolve, 1300));
+  // Some older records may use a different key name for this field —
+  // fall back through the possibilities instead of leaving it undefined.
+  const mobilebankamt =
+    purchase.mobilebankamt ??
+    purchase.mobileBankAmount ??
+    purchase.mobileBankAmt ??
+    0;
 
-  for (const { id: chatId } of adminChats) {
-    for (const ssId of screenshotIds) {
+  for (let admin of adminChats) {
+    const chatId = admin.id;
+
+    for (let p of products) {
       try {
-        const ssData = (await db.ref(`Screenshot_id/${ssId}`).once('value')).val();
-        if (ssData?.image?.startsWith('AgA')) {
+        // 🔄 Wait a tiny bit to make sure frontend pushed the update
+        await new Promise(resolve => setTimeout(resolve, 500));
+
+        // ✅ Re-fetch the product to get the latest quantity
+        const productSnap = await db.ref(`products/${p.id}`).once('value');
+        const product = productSnap.val();
+        if (!product) continue;
+
+        const qty = parseInt(p.qty) || 0;
+        const locationKey = (p.choice || '').toLowerCase();
+        const location = LOCATION_FIELD[locationKey] || 'amount_store';
+
+        await new Promise(resolve => setTimeout(resolve, 800));
+        const remaining = parseInt(product[location]) || 0;
+
+        let caption = `🛒 *✅✅✅✅✅ አዲስ ሽያጭ*\n`;
+        caption += `ስም: *${customerName}*\n`;
+        caption += `የእቃ ስም: *${p.name}* (${p.choice})\n`;
+        caption += `ብዛት: *${qty}*\n`;
+        caption += `አጠቃላይ ዱቤ: *${dube || 0} Birr*\n`;
+        caption += `አጠቃላይ ዋጋ: *${p.price}* Birr\n`;
+        caption += `የሻጭ ስም: ${nameofseller}\n`;
+        caption += `በ Mobile Bank የገባ: ${mobilebankamt} ብር\n`;
+
+        if (overallQabd) caption += `💵 Qabd: *${overallQabd}* Birr\n`;
+        caption += `${p.choice} የቀር : *${remaining}*\n`;
+        caption += `📅 ${formatDate(date)}`;
+
+        const photo = product.image?.startsWith('AgA') ? product.image : null;
+        await safeSendPhoto(chatId, photo, { caption, parse_mode: "Markdown" });
+
+      } catch (err) {
+        logErr(`❌ Failed to process purchase item for product ${p?.id}:`, err);
+      }
+    }
+
+    // Screenshots (same as before)
+    for (let ssId of screenshotIds) {
+      try {
+        const ssSnap = await db.ref(`Screenshot_id/${ssId}`).once('value');
+        const ssData = ssSnap.val();
+        if (ssData?.image?.startsWith("AgA")) {
           await safeSendPhoto(chatId, ssData.image, {
-            caption: `🧾 Payment Screenshot (ID: ${ssId})\n👤 *${customerName}*\n📅 ${ssData.date || 'Unknown'}`,
-            parse_mode: 'Markdown'
+            caption: `🧾 Payment Screenshot (ID: ${ssId})\n👤 *${customerName}*\n📅 ${ssData.date || "Unknown"}`,
+            parse_mode: "Markdown"
           });
         }
       } catch (err) {
@@ -366,333 +259,1399 @@ db.ref('purchases').on('child_added', async (snapshot) => {
       }
     }
   }
+
+  console.log(`✅ Notified admins about new purchase: ${key}`);
 });
 
-// ─── Login code endpoints ───────────────────────────────────────
-app.post('/send-code', rateLimit(5, 10 * 60 * 1000), async (req, res) => {
-  const { botCode, adminName } = req.body;
-  if (!isSafeId(botCode) || !adminName) {
-    return res.status(400).json({ success: false, error: 'Missing or invalid botCode or adminName.' });
+
+// ─── Listen for amount updates (now includes Store 72) ─────────────────
+db.ref('products').on('child_changed', async (snapshot) => {
+  const product = snapshot.val();
+  const key = snapshot.key;
+
+  if (!product) return;
+
+  const changedFields = Object.keys(product);
+  const watchedFields = ['amount_store', 'amount_suq', 'amount_phoenix_suq', 'amount_store_72'];
+  if (!watchedFields.some(f => changedFields.includes(f))) {
+    return; // Not an amount change
   }
-  if (!Object.prototype.hasOwnProperty.call(loginAdmins, adminName) || !loginAdmins[adminName]) {
-    return res.status(400).json({ success: false, error: 'Invalid admin selected.' });
+
+  for (let admin of adminChats) {
+    const chatId = admin.id;
+
+    const storeAmount = parseInt(product.amount_store) || 0;
+    const suqAmount = parseInt(product.amount_suq) || 0;
+    const phoenixAmount = parseInt(product.amount_phoenix_suq) || 0;
+    const store72Amount = parseInt(product.amount_store_72) || 0;
+
+    let caption = `📦 *✅ እቃ ብዛት ተስተካክሏል*\n`;
+    caption += `የእቃ ስም: *${product.name}*\n`;
+    caption += `🏬 Store: *${storeAmount}*\n`;
+    caption += `🏪 Suq: *${suqAmount}*\n`;
+    caption += `🏪 Phoenix Suq: *${phoenixAmount}*\n`;
+    caption += `🏬 Store 72: *${store72Amount}*\n`;
+    caption += `📅 ${formatDate(Date.now())}`;
+
+    const photo = product.image?.startsWith('AgA') ? product.image : null;
+    await safeSendPhoto(chatId, photo, { caption, parse_mode: "Markdown" });
+  }
+
+  console.log(`✅ Notified admins about amount change: ${key}`);
+});
+
+
+
+
+// ─── Telegram Bot Setup ────────────────────────────────────────
+const bot = new TelegramBot(TOKEN, { polling: true });
+
+// Catch polling errors instead of letting them dump raw request objects
+bot.on('polling_error', (err) => logErr('❌ Polling error:', err));
+
+// ─── Send Code Endpoint ────────────────────────────────────────
+app.post('/send-code', async (req, res) => {
+  const { botCode, adminName } = req.body;
+  console.log("📩 Received /send-code request for botCode:", botCode);
+
+  if (!botCode || !adminName) {
+    return res.status(400).json({ success: false, error: 'Missing botCode or adminName.' });
   }
 
   try {
-    const code = crypto.randomInt(100000, 1000000).toString();
+    let targetList;
+    if (adminName === "tsedi") targetList = tsedi;
+    else if (adminName === "Amana") targetList = amana;
+    else if (adminName === "Arafat") targetList = arafat;
+    else return res.status(400).json({ success: false, error: 'Invalid admin selected.' });
+
+    // 🧹 Clear old codes for this botCode
+    await db.ref(`verification_codes/${botCode}`).remove();
+
+    // ✅ Generate and send new codes
+    for (let admin of targetList) {
+      admin.code = Math.floor(100000 + Math.random() * 900000).toString();
+      await bot.sendMessage(admin.id, `🔐 Login Attempt\nBot Code: ${botCode}\nYour Verification Code: ${admin.code}`);
+    }
+
+    // ✅ Store only new code
     await db.ref(`verification_codes/${botCode}`).set({
-      codes: [code],
-      sentAt: Date.now(),
-      attempts: 0
+      codes: targetList.map(a => a.code),
+      sentAt: Date.now()
     });
-    await bot.sendMessage(
-      loginAdmins[adminName],
-      `🔐 Login Attempt\nBot Code: ${botCode}\nYour Verification Code: ${code}\nExpires in 5 minutes. If this wasn't you, ignore it.`
-    );
+
+    console.log("✅ Sent & stored new code for", botCode);
     res.json({ success: true });
+
   } catch (err) {
-    logErr('❌ Error in /send-code:', err);
+    logErr("❌ Error in /send-code:", err);
     res.status(500).json({ success: false, error: 'Failed to send messages.' });
   }
 });
 
-app.post('/verify-code', rateLimit(10, 10 * 60 * 1000), async (req, res) => {
+
+// ─── Verify Code Endpoint ──────────────────────────────────────
+app.post('/verify-code', async (req, res) => {
   const { botCode, verificationCode } = req.body;
-  if (!isSafeId(botCode) || typeof verificationCode !== 'string') {
+  console.log("🔍 Verifying code for botCode:", botCode);
+  console.log("🔢 Code entered by user:", verificationCode);
+
+  if (!botCode || !verificationCode) {
     return res.status(400).json({ success: false, message: 'Missing botCode or verificationCode.' });
   }
 
   try {
-    const ref = db.ref(`verification_codes/${botCode}`);
-    let success = false;
+    const snapshot = await db.ref(`verification_codes/${botCode}`).once('value');
+    const data = snapshot.val();
 
-    // Transaction: attempts are counted safely and a code works only once
-    await ref.transaction((data) => {
-      success = false;
-      if (!data) return data;
-      if (!data.codes || Date.now() - data.sentAt > CODE_TTL_MS) return null;
-      if (data.codes.some(c => safeEqual(c, verificationCode))) {
-        success = true;
-        return null;
-      }
-      const attempts = (data.attempts || 0) + 1;
-      return attempts >= MAX_CODE_ATTEMPTS ? null : { ...data, attempts };
-    });
+    if (!data || !data.codes) {
+      console.warn("⚠️ No codes found in DB for this botCode.");
+      return res.json({ 
+        success: false, 
+        message: 'No codes found for this bot code',
+        debug: { botCode, data }  // helpful for frontend debugging
+      });
+    }
 
-    res.json(success ? { success } : { success, message: 'Invalid or expired code' });
+    console.log("📦 Codes stored in DB:", data.codes);
+
+    const isValid = data.codes.includes(verificationCode);
+    console.log(`🔐 Code verification result: ${isValid}`);
+
+    res.json({ success: isValid });
+
   } catch (err) {
     logErr('❌ Error in /verify-code:', err);
     res.status(500).json({ success: false, message: 'Internal server error.' });
   }
 });
 
-// ─── TOTP endpoints ─────────────────────────────────────────────
-app.get('/totp/send-setup', rateLimit(5, 15 * 60 * 1000), requireSetupKey, async (req, res) => {
-  const adminId = req.query.admin;
-  if (!isSafeId(adminId)) return res.status(400).json({ success: false, message: 'Invalid admin' });
 
-  try {
-    const ref = db.ref(`admin_secrets/${adminId}`);
-    const data = (await ref.once('value')).val();
-
-    if (data?.setupComplete) {
-      return res.status(409).json({ success: false, message: 'Already set up' });
-    }
-
-    let secret = data?.secret;
-    if (!secret) {
-      secret = authenticator.generateSecret();
-      await ref.set({ secret, setupComplete: false, setupTime: Date.now() });
-    }
-
-    const qrImage = await qrcode.toDataURL(authenticator.keyuri(adminId, 'BYD-Furniture', secret));
-    res.set('Cache-Control', 'no-store');
-    res.json({ success: true, qrImage });
-  } catch (err) {
-    logErr('❌ Error in /totp/send-setup:', err);
-    res.status(500).json({ success: false });
-  }
-});
-
-app.post('/totp/verify', rateLimit(10, 15 * 60 * 1000), async (req, res) => {
-  const { adminId, code } = req.body;
-  if (!isSafeId(adminId) || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
-    return res.status(400).json({ success: false, message: 'Invalid request' });
-  }
-
-  try {
-    const ref = db.ref(`admin_secrets/${adminId}`);
-    const data = (await ref.once('value')).val();
-
-    if (!data?.secret || !authenticator.check(code, data.secret)) {
-      return res.status(403).json({ success: false, message: 'Invalid code' });
-    }
-
-    // Block reuse of the same code, even by two requests at once
-    const used = await ref.child('lastUsedCode').transaction(last => (last === code ? undefined : code));
-    if (!used.committed) {
-      return res.status(403).json({ success: false, message: 'Code already used' });
-    }
-
-    await ref.update({ setupComplete: true, lastUsedAt: Date.now() });
-    res.json({ success: true });
-  } catch (err) {
-    logErr('❌ Error in /totp/verify:', err);
-    res.status(500).json({ success: false });
-  }
-});
-
-// ─── Telegram image proxy (streams, so the bot token stays private) ──
+// ─── Telegram Image Proxy Endpoint ─────────────────────────────
 app.get('/telegram-image/:fileId', async (req, res) => {
-  try {
-    const file = await bot.getFile(req.params.fileId);
-    const response = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${file.file_path}`);
-    if (!response.ok) return res.status(404).send('Image not found');
+  const fileId = req.params.fileId;
 
-    res.set('Content-Type', /\.png$/i.test(file.file_path) ? 'image/png' : 'image/jpeg');
-    res.set('Cache-Control', 'public, max-age=86400');
-    response.body.on('error', () => res.destroy());
-    response.body.pipe(res);
-  } catch (err) {
-    // Not logging the error itself: fetch errors can contain the token URL
-    console.error('❌ Image proxy failed for fileId:', req.params.fileId);
-    res.status(404).send('Image not found');
-  }
-});
-
-// ─── Commands ───────────────────────────────────────────────────
-// Every command goes through this permission check
-function command(regex, handler) {
-  bot.onText(regex, async (msg) => {
-    if (!isAllowed(msg.chat.id)) {
-      console.log(`❌ Unauthorized user: ${msg.chat.id}`);
-      return;
-    }
-    try {
-      await handler(msg, msg.chat.id);
-    } catch (err) {
-      logErr(`❌ Command ${regex} failed:`, err);
-      bot.sendMessage(msg.chat.id, '❌ Something went wrong. Try again.').catch(() => {});
-    }
-  });
-}
-
-command(/\/start/, async (msg, chatId) => {
-  const firstName = msg.from.first_name || 'there';
-  await db.ref('users/' + chatId).set({ firstName, chatId, joinedAt: Date.now() });
-  await bot.sendMessage(chatId, `👋 Hello ${firstName}!\nYou're now connected to the bot.`);
-});
-
-command(/\/screenshot/, async (msg, chatId) => {
-  delete countSessions[chatId];
-  screenshotSessions[chatId] = { step: 'awaiting_id' };
-  await bot.sendMessage(chatId, '📷 Please send the 4-digit Screenshot ID:');
-});
-
-command(/\/cancel/, async (msg, chatId) => {
-  const active = Boolean(screenshotSessions[chatId] || countSessions[chatId]);
-  delete screenshotSessions[chatId];
-  delete countSessions[chatId];
-  await bot.sendMessage(chatId, active ? '❌ Operation cancelled.' : 'ℹ️ No active operation to cancel.');
-});
-
-command(/^\/setlow\b/, async (msg, chatId) => {
-  const [, id, level] = msg.text.trim().split(/\s+/);
-  if (!Object.prototype.hasOwnProperty.call(LOCATIONS, id || '') || !/^\d+$/.test(level || '')) {
-    const current = Object.entries(LOCATIONS)
-      .map(([key, { label }]) => `${label} (${key}): ${lowLevels[key] || 'off'}`);
-    return bot.sendMessage(chatId,
-      ['Current levels:', ...current, '', 'To change one: /setlow suq 3', 'Use 0 to turn it off.'].join('\n'));
-  }
-  await db.ref(`settings/low_stock/${id}`).set(Number(level));
-  await bot.sendMessage(chatId, `✅ ${LOCATIONS[id].label} level set to ${Number(level) || 'off'}.`);
-});
-
-command(/^\/lowstock\b/, async (msg, chatId) => {
-  const lines = [];
-  for (const product of lastSeen.values()) {
-    for (const [id, { label, field }] of Object.entries(LOCATIONS)) {
-      const now = amountAt(product, field);
-      if (lowLevels[id] && now !== null && now < lowLevels[id]) {
-        lines.push(`${product.code} ${product.name} | ${label}: ${now}`);
-      }
-    }
-  }
-  if (!lines.length) return bot.sendMessage(chatId, '✅ Nothing is below its level.');
-  // Telegram limits message length, so send in groups
-  for (let i = 0; i < lines.length; i += 30) {
-    await bot.sendMessage(chatId, lines.slice(i, i + 30).join('\n').slice(0, 4000));
-  }
-});
-
-command(/^\/count\b/, async (msg, chatId) => {
-  const location = msg.text.trim().split(/\s+/)[1];
-  if (!Object.prototype.hasOwnProperty.call(LOCATIONS, location || '')) {
-    return bot.sendMessage(chatId, `Choose a location:\n${Object.keys(LOCATIONS).map(k => `/count ${k}`).join('\n')}`);
-  }
-  delete screenshotSessions[chatId];
-  countSessions[chatId] = { location, items: {} };
-  await bot.sendMessage(chatId,
-    `📋 Counting ${LOCATIONS[location].label}\nSend: code quantity (one per line)\nWhen finished: /done`);
-});
-
-command(/^\/done\b/, finishCount);
-
-command(/^\/dube\b/, async (msg, chatId) => {
-  const debts = await openDebts();
-  if (!debts.length) return bot.sendMessage(chatId, '✅ No unpaid dube.');
-  const total = debts.reduce((sum, d) => sum + balance(d), 0);
-  await sendLines(chatId, [`💳 Unpaid dube: ${total} Birr`, ...debts.map(debtLine)]);
-});
-
-command(/^\/addcredit\b/, async (msg, chatId) => {
-  // /addcredit Name, amount, days(optional)
-  const [name, amountText, daysText] = msg.text.replace(/^\/addcredit(@\w+)?/, '').split(',').map(s => s.trim());
-  const amount = Number(amountText);
-  const days = daysText ? Number(daysText) : DUBE_DAYS;
-  if (!name || !(amount > 0) || !Number.isInteger(days) || days < 0) {
-    return bot.sendMessage(chatId, 'Use: /addcredit Name, amount, days\nExample: /addcredit Abebe, 5000, 15');
-  }
-  const id = await createDebt({ name, amount, dueAt: Date.now() + days * DAY_MS });
-  await bot.sendMessage(chatId, `✅ ${id}: ${name} owes ${amount} Birr`);
-});
-
-command(/^\/pay\b/, async (msg, chatId) => {
-  const [, rawId = '', amountText] = msg.text.trim().split(/\s+/);
-  const id = rawId.toUpperCase();
-  const amount = Number(amountText);
-  if (!/^D\d+$/.test(id) || !(amount > 0)) {
-    return bot.sendMessage(chatId, 'Use: /pay ID amount\nExample: /pay D12 2000');
-  }
-  const ref = db.ref(`dube/${id}`);
-  if (!(await ref.once('value')).exists()) return bot.sendMessage(chatId, `❌ ${id} not found.`);
-
-  const result = await ref.transaction((d) => {
-    if (!d) return d;
-    if (amount > balance(d)) return; // abort: more than what is owed
-    const payments = [...(d.payments || []), { amount, at: Date.now(), by: chatId }];
-    return { ...d, paid: (d.paid || 0) + amount, payments };
-  });
-  const debt = result.snapshot.val();
-  if (!result.committed) return bot.sendMessage(chatId, `❌ ${debt.name} owes only ${balance(debt)} Birr.`);
-  const left = balance(debt);
-  await bot.sendMessage(chatId, left > 0
-    ? `✅ ${debt.name} paid ${amount} Birr. Remaining: ${left} Birr`
-    : `🎉 ${debt.name} paid ${amount} Birr. Fully paid.`);
-});
-
-command(/^\/due\b/, async (msg, chatId) => {
-  const [, rawId = '', daysText = ''] = msg.text.trim().split(/\s+/);
-  const id = rawId.toUpperCase();
-  if (!/^D\d+$/.test(id) || !/^\d+$/.test(daysText)) {
-    return bot.sendMessage(chatId, 'Use: /due ID days\nExample: /due D12 7');
-  }
-  const ref = db.ref(`dube/${id}`);
-  if (!(await ref.once('value')).exists()) return bot.sendMessage(chatId, `❌ ${id} not found.`);
-  const dueAt = Date.now() + Number(daysText) * DAY_MS;
-  await ref.update({ dueAt });
-  await bot.sendMessage(chatId, `✅ ${id} is now due ${shortDate(dueAt)}.`);
-});
-
-command(/\/help/, async (msg, chatId) => {
-  await bot.sendMessage(chatId, [
-    '📖 Bot Commands Guide', '',
-    '/start - Connect to the bot',
-    '/screenshot - Upload payment screenshot',
-    '/cancel - Cancel current operation',
-    '/setlow - View or set low-stock levels',
-    '/lowstock - List items below their level', '',
-    '📋 Stock count',
-    '/count suq - Start counting (also store, phoenix_suq, store_72)',
-    'then send: code quantity',
-    '/done - Show differences', '',
-    '💳 Dube',
-    '/dube - List unpaid and overdue debts',
-    '/addcredit Name, amount, days - Add a debt',
-    '/pay D12 2000 - Record a payment',
-    '/due D12 7 - Set due date to 7 days from today'
-  ].join('\n'));
-});
-
-// ─── Text / photo replies ───────────────────────────────────────
-async function handleScreenshot(msg, chatId, session) {
-  if (session.step === 'awaiting_id') {
-    const id = msg.text?.trim();
-    if (!/^\d{4}$/.test(id || '')) return bot.sendMessage(chatId, '❌ Screenshot ID must be exactly 4 digits. Try again.');
-    if ((await db.ref(`Screenshot_id/${id}`).once('value')).exists()) {
-      return bot.sendMessage(chatId, `❌ Screenshot ID ${id} is already taken. Try a different one:`);
-    }
-    session.screenshotId = id;
-    session.step = 'awaiting_photo';
-    return bot.sendMessage(chatId, `✅ Screenshot ID set to ${id}\n📤 Now send the screenshot photo:`);
-  }
-
-  if (!msg.photo) return bot.sendMessage(chatId, '❌ Please send a valid photo.');
-  await db.ref(`Screenshot_id/${session.screenshotId}`).set({
-    image: msg.photo[msg.photo.length - 1].file_id,
-    date: new Date().toISOString()
-  });
-  delete screenshotSessions[chatId];
-  return bot.sendMessage(chatId, `✅ Screenshot saved under ID ${session.screenshotId}`);
-}
-
-bot.on('message', async (msg) => {
-  const chatId = msg.chat.id;
-  if (!isAllowed(chatId) || msg.text?.startsWith('/')) return;
-
-  const counting = countSessions[chatId];
-  const session = counting || screenshotSessions[chatId];
-  if (!session) return;
+  console.log("🔍 Requested fileId:", fileId);
 
   try {
-    await (counting ? handleCount : handleScreenshot)(msg, chatId, session);
+    const file = await bot.getFile(fileId);
+
+    const fileUrl =
+      `https://api.telegram.org/file/bot${TOKEN}/${file.file_path}`;
+
+    return res.redirect(fileUrl);
+
   } catch (err) {
-    logErr('❌ Message flow failed:', err);
-    bot.sendMessage(chatId, '❌ Something went wrong. Try again or /cancel.').catch(() => {});
+    console.error("❌ BAD FILE ID:", fileId);
+    logErr("❌ Telegram getFile error:", err);
+    return res.status(404).send("Image not found");
   }
 });
 
 // ─── Start Server ──────────────────────────────────────────────
 app.listen(PORT, () => {
   console.log(`🚀 Server running at http://localhost:${PORT}`);
+});
+
+
+
+console.log('✅ Bot is up and running...');
+
+  // ✅ Convert string IDs from .env to numbers
+  const allowedUsers = [
+    parseInt(process.env.ADMIN_CHAT_ID),
+    parseInt(process.env.ADMIN_1_CHAT_ID),
+    parseInt(process.env.ADMIN_2_CHAT_ID),
+    parseInt(process.env.ADMIN_3_CHAT_ID)  ];
+
+bot.onText(/\/start/, async (msg) => {
+  const chatId = msg.chat.id;
+  const firstName = msg.from.first_name || 'there';
+
+
+  // ✅ Check if user is allowed
+  if (!allowedUsers.includes(chatId)) {
+    console.log(`❌ Unauthorized user attempted to /start: ${chatId}`);
+    return; // Stop here — do not respond
+  }
+
+  // ✅ Save to Realtime Database
+  await db.ref('users/' + chatId).set({
+    firstName: firstName,
+    chatId: chatId,
+    joinedAt: Date.now()
+  });
+
+  // ✅ Send welcome message
+  bot.sendMessage(chatId, `👋 Hello ${firstName}!\nYou're now connected to the bot.`);
+});
+
+const userStates = {};
+
+bot.onText(/\/store/, (msg) => {
+  const chatId = msg.chat.id;
+
+  // ✅ Check if user is allowed
+  if (!allowedUsers.includes(chatId)) {
+    console.log(`❌ Unauthorized user attempted to /start: ${chatId}`);
+    return; // Stop here — do not respond
+  }
+
+  userStates[chatId] = { step: 'awaiting_image', data: {} };
+  bot.sendMessage(chatId, '📸 Photo ላክ');
+});
+const awaitingPhoto = {};
+
+const axios = require('axios');
+const fs = require('fs');
+const path = require('path');
+
+// /phot command
+bot.onText(/\/photo/, async (msg) => {
+  const chatId = msg.chat.id;
+  const imageUrl = 'https://firebasestorage.googleapis.com/v0/b/YOUR_PROJECT_ID/o/Screenshot_id%2Fsome_image_id.jpg?alt=media';
+
+  try {
+    // Get file name from URL (you can change this logic)
+    const fileName = 'downloaded_image.jpg';
+    const filePath = path.join(__dirname, fileName);
+
+    const response = await axios({
+      method: 'get',
+      url: imageUrl,
+      responseType: 'stream'
+    });
+
+    const writer = fs.createWriteStream(filePath);
+    response.data.pipe(writer);
+
+    writer.on('finish', () => {
+      bot.sendPhoto(chatId, filePath)
+        .then(() => {
+          fs.unlinkSync(filePath); // optional: remove file after sending
+        })
+        .catch((err) => {
+          logErr('❌ Error sending photo:', err);
+          bot.sendMessage(chatId, 'Failed to send image.');
+        });
+    });
+
+    writer.on('error', (err) => {
+      logErr('❌ Error writing image file:', err);
+      bot.sendMessage(chatId, 'Failed to write image.');
+    });
+
+  } catch (error) {
+    logErr('❌ Failed to process image:', error);
+    bot.sendMessage(chatId, 'Something went wrong while fetching the image.');
+  }
+});
+
+
+
+const screenshotSessions = {};
+
+// Handle /screenshot command
+bot.onText(/\/screenshot/, async (msg) => {
+  const chatId = msg.chat.id;
+
+    // ✅ Check if user is allowed
+    if (!allowedUsers.includes(chatId)) {
+      console.log(`❌ Unauthorized user attempted to /start: ${chatId}`);
+      return; // Stop here — do not respond
+    }
+
+  bot.sendMessage(chatId, `📷 Please send the 4-digit Screenshot ID:`);
+
+  screenshotSessions[chatId] = { step: 'awaiting_id' };
+});
+
+
+
+
+const editSessions = {};
+
+
+bot.onText(/\/edit/, (msg) => {
+  const chatId = msg.chat.id;
+    // Check if user is admin, otherwise ignore
+  if (!allowedUsers.includes(chatId)) {
+    console.log(`❌ Unauthorized user attempted to /start: ${chatId}`);
+    return; // Stop here — do not respond
+  }
+ 
+  editSessions[chatId] = { step: 'awaiting_code', data: {}, key: null };
+  bot.sendMessage(chatId, '🔎 product code አስገቡ.');
+});
+
+
+function sendEditMenu(chatId, product) {
+    const menu = `
+  ✏️ መቀየር የምትፈልጉትን ቁጥር ምርጥ:
+  
+  1) ስም: ${product.name}
+  2) Code: ${product.code}
+  3) የተገዛበት ዋጋ: ${product.cost || 'N/A'}
+  4) የሚሸጥበት ዋጋ: ${product.selling || 'N/A'}
+  5) Store ያለ ፈሬ: ${product.amount_store || 'N/A'}
+  6) Suq ያለ ፈሬ: ${product.amount_suq || 'N/A'}
+  7) Phoenix Suq ያለ ፈሬ: ${product.amount_phoenix_suq || 'N/A'}
+  8) Store 72 ያለ ፈሬ: ${product.amount_store_72 || 'N/A'}
+  9) 🖼️ Image
+  10) ✅ Finish Editing
+    `.trim();
+  
+    bot.sendMessage(chatId, menu);
+  }
+
+  
+  const addProductSessions = {}; // ✅ Declare once globally at the top of your file
+
+  bot.on('callback_query', async (callbackQuery) => {
+    const chatId = callbackQuery.message.chat.id;
+    const data = callbackQuery.data;
+  
+    // ✅ Admin Edit Product Button
+    if (data.startsWith('admin_edit_')) {
+      if (!allowedUsers.includes(chatId)) return;
+  
+      const productCode = data.replace('admin_edit_', '');
+      const snapshot = await db.ref('products').once('value');
+      const products = snapshot.val();
+      let foundKey = null;
+      let foundProduct = null;
+  
+      for (let key in products) {
+        if (products[key].code === productCode) {
+          foundKey = key;
+          foundProduct = products[key];
+          break;
+        }
+      }
+  
+      if (!foundKey) {
+        return bot.answerCallbackQuery(callbackQuery.id, { text: '❌ Product not found.', show_alert: true });
+      }
+  
+      editSessions[chatId] = {
+        key: foundKey,
+        original: foundProduct,
+        data: { ...foundProduct },
+        step: 'menu'
+      };
+  
+      bot.answerCallbackQuery(callbackQuery.id);
+      sendEditMenu(chatId, foundProduct);
+      return bot.sendPhoto(chatId, foundProduct.image, { caption: `9) 🖼️ Current Image` });
+    }
+  
+    // ✅ Admin Add Product Button
+
+    if (data === 'transfer_stock') {
+      const session = addProductSessions[chatId];
+      if (!session) return;
+    
+      session.step = 'awaiting_transfer_direction';
+    
+      bot.answerCallbackQuery(callbackQuery.id);
+      return bot.sendMessage(chatId, `🔁 Transfer from which location?`, {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: '🏪 Suq ➡️ 📦 Store', callback_data: 'transfer_suq_to_store' },
+              { text: '📦 Store ➡️ 🏪 Suq', callback_data: 'transfer_store_to_suq' }
+            ],
+            [
+              { text: '🏬 Store 72 ➡️ 📦 Store', callback_data: 'transfer_store72_to_store' },
+              { text: '📦 Store ➡️ 🏬 Store 72', callback_data: 'transfer_store_to_store72' }
+            ]
+          ]
+        }
+      });
+    }
+    
+    if (data.startsWith('admin_add_product_')) {
+      if (!allowedUsers.includes(chatId)) return;
+  
+      const productCode = data.replace('admin_add_product_', '');
+      const snapshot = await db.ref('products').once('value');
+      const products = snapshot.val();
+      let foundKey = null;
+      let foundProduct = null;
+  
+      for (let key in products) {
+        if (products[key].code === productCode) {
+          foundKey = key;
+          foundProduct = products[key];
+          break;
+        }
+      }
+  
+      if (!foundKey) {
+        return bot.answerCallbackQuery(callbackQuery.id, { text: '❌ Product not found.', show_alert: true });
+      }
+  
+      addProductSessions[chatId] = {
+        key: foundKey,
+        data: foundProduct,
+        step: 'choose_location'
+      };
+  
+      bot.answerCallbackQuery(callbackQuery.id);
+      return bot.sendMessage(chatId, `📍 Where did the new items go?`, {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: '🏪 Suq', callback_data: 'add_to_suq' },
+              { text: '📦 Store', callback_data: 'add_to_store' }
+            ],
+            [
+              { text: '🏪 Phoenix Suq', callback_data: 'add_to_phoenix_suq' },
+              { text: '🏬 Store 72', callback_data: 'add_to_store_72' }
+            ],
+            [
+              { text: '🔁 Transfer', callback_data: 'transfer_stock' }
+            ]
+          ]
+        }
+      });
+    }
+  
+
+    // ✅ Handle Suq / Store / Phoenix / Store 72 choice, or a transfer direction
+    if (
+      data === 'add_to_suq' ||
+      data === 'add_to_store' ||
+      data === 'add_to_phoenix_suq' ||
+      data === 'add_to_store_72' ||
+      data === 'transfer_suq_to_store' ||
+      data === 'transfer_store_to_suq' ||
+      data === 'transfer_store72_to_store' ||
+      data === 'transfer_store_to_store72'
+    ) {
+      const session = addProductSessions[chatId];
+      if (!session) return;
+    
+      bot.answerCallbackQuery(callbackQuery.id);
+    
+        if (data === 'add_to_suq') {
+          session.location = 'suq';
+        }
+        else if (data === 'add_to_store') {
+          session.location = 'store';
+        }
+        else if (data === 'add_to_phoenix_suq') {
+          session.location = 'phoenix_suq';
+        }
+        else if (data === 'add_to_store_72') {
+          session.location = 'store_72';
+        }
+    
+      if (data.startsWith('transfer_')) {
+        let from, to;
+        if (data === 'transfer_suq_to_store') { from = 'suq'; to = 'store'; }
+        else if (data === 'transfer_store_to_suq') { from = 'store'; to = 'suq'; }
+        else if (data === 'transfer_store72_to_store') { from = 'store_72'; to = 'store'; }
+        else if (data === 'transfer_store_to_store72') { from = 'store'; to = 'store_72'; }
+
+        session.transfer = { from, to };
+        session.step = 'awaiting_transfer_amount';
+    
+        return bot.sendMessage(
+          chatId,
+          `🔁 How many items do you want to transfer from ${LOCATION_LABELS[from]} to ${LOCATION_LABELS[to]}?`
+        );
+      }
+    }
+    
+    
+  });
+
+  
+  bot.on('message', async (msg) => {
+    const chatId = msg.chat.id;
+    const session = addProductSessions[chatId];
+  
+    if (!session) return;
+  
+    // ✅ Transfer flow (now supports Store 72 too)
+    if (session.step === 'awaiting_transfer_amount') {
+      const amount = parseInt(msg.text);
+      if (isNaN(amount) || amount <= 0) {
+        return bot.sendMessage(chatId, '❌ Please enter a valid number greater than 0.');
+      }
+    
+      try {
+        const productRef = db.ref(`products/${session.key}`);
+        const snapshot = await productRef.once('value');
+        const product = snapshot.val();
+    
+        const fromField = LOCATION_FIELD[session.transfer.from];
+        const toField = LOCATION_FIELD[session.transfer.to];
+
+        const fromAmount = parseInt(product[fromField]) || 0;
+        const toAmount = parseInt(product[toField]) || 0;
+        
+        if (fromAmount < amount) {
+          return bot.sendMessage(chatId, `🚫 Not enough items in ${LOCATION_LABELS[session.transfer.from]} to transfer.`);
+        }
+    
+        const newFrom = fromAmount - amount;
+        const newTo = toAmount + amount;
+    
+        // ✅ Update Firebase
+        await productRef.update({
+          [fromField]: newFrom,
+          [toField]: newTo,
+        });
+    
+        delete addProductSessions[chatId];
+    
+        return bot.sendMessage(chatId,
+          `✅ Transferred ${amount} items from ${LOCATION_LABELS[session.transfer.from]} to ${LOCATION_LABELS[session.transfer.to]}.\n\n` +
+          `${LOCATION_LABELS[session.transfer.from]}: ${newFrom}\n` +
+          `${LOCATION_LABELS[session.transfer.to]}: ${newTo}`
+        );
+        
+    
+      } catch (err) {
+        logErr('❌ Transfer failed:', err);
+        return bot.sendMessage(chatId, '❌ Failed to complete the transfer. Please try again.');
+      }
+    }
+    
+  });
+
+  
+
+  bot.onText(/\/list/, async (msg) => {
+    const chatId = msg.chat.id;
+  
+    // ✅ Check if user is allowed
+    if (!allowedUsers.includes(chatId)) {
+      console.log(`❌ Unauthorized user attempted to /list: ${chatId}`);
+      return;
+    }
+  
+    try {
+      const snapshot = await db.ref('products').once('value');
+      const products = snapshot.val();
+  
+      if (!products) {
+        return bot.sendMessage(chatId, '📦 No products found.');
+      }
+  
+      // ✅ Convert object to array and sort by numeric code
+      const sortedProducts = Object.values(products).sort((a, b) => {
+        const codeA = parseInt(a.code);
+        const codeB = parseInt(b.code);
+        return codeA - codeB;
+      });
+  
+      // ✅ Send each product in order
+      for (const p of sortedProducts) {
+        const text = `
+  🛋️ <b>${p.name || 'Unnamed Product'}</b>
+  📦 Code: <code>${p.code}</code>
+  💰 የተገዛበት ዋጋ: ${p.cost || 'N/A'}
+  💵 የሚሸጥበት ዋጋ: ${p.selling || 'N/A'}
+  🏢 Store ያለ ፈሬ: ${p.amount_store || 0}
+  🛍️ Suq ያለ ፈሬ: ${p.amount_suq || 0}
+  🏬 Store 72 ያለ ፈሬ: ${p.amount_store_72 || 0}
+        `.trim();
+  
+        const opts = {
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [[
+              {
+                text: '✏️ Edit Product',
+                callback_data: `admin_edit_${p.code}`
+              },
+              {
+                text: '🗑️ Add Product',
+                callback_data: `admin_add_product_${p.code}`
+              }
+            ]]
+          }
+        };
+  
+        try {
+          if (p.image) {
+            await bot.sendPhoto(chatId, p.image, {
+              caption: text,
+              ...opts
+            });
+          } else {
+            await bot.sendMessage(chatId, text, opts);
+          }
+        } catch (sendErr) {
+          logErr(`❌ Failed to send product ${p.code} in /list:`, sendErr);
+        }
+      }
+  
+    } catch (err) {
+        logErr("❌ LIST ERROR:", err);
+        bot.sendMessage(chatId, `❌ Failed to load product list.\n\n${err.message}`);
+    }
+  });
+  
+  bot.onText(/\/specific/, async (msg) => {
+    const chatId = msg.chat.id;
+  
+    if (!allowedUsers.includes(chatId)) {
+      console.log(`❌ Unauthorized user attempted to /byorder: ${chatId}`);
+      return;
+    }
+  
+    try {
+      const snapshot = await db.ref('products').once('value');
+      const products = snapshot.val();
+  
+      if (!products) {
+        return bot.sendMessage(chatId, '📦 No products found.');
+      }
+  
+      const codeTypes = {
+        '00': '🛋️ Sofas',
+        '02': '🍽️ Dining Tables',
+        '03': '🪑 Chairs',
+        '04': '🪞 Center Tables',
+        '05': '🛏️ Beds',
+        '06': '🚗 Gari',
+        '07': '☕ Coffee Tables',
+        '08': '🖼️ Photo Frames',
+        '09': '📚 Mentafs',
+        '10': '💡 Mabrat',
+        '20': '🛋️ Consoles',
+        '30': '📺 TV Stands',
+        '40': '🎭 Ababa Maskemecha',
+        '50': '🛏️ Ferash',
+        '60': '🛋️ Fur',
+        '70': '🖥 Desks',
+        '80': '🛏 Bedside',
+        '90': '🛏 Comforts',
+      };
+  
+      // Build inline buttons for available groups
+      const grouped = {};
+  
+      for (let key in products) {
+        const p = products[key];
+        if (!p.code || p.code.length < 2) continue;
+        const prefix = p.code.substring(0, 2);
+        if (!grouped[prefix]) grouped[prefix] = [];
+        grouped[prefix].push(p);
+      }
+  
+      const keyboard = [];
+  
+      for (const prefix of Object.keys(codeTypes)) {
+        if (!grouped[prefix]) continue;
+  
+        const label = `List All ${codeTypes[prefix]}`;
+        keyboard.push([{
+          text: label,
+          callback_data: `list_prefix_${prefix}`
+        }]);
+      }
+  
+      await bot.sendMessage(chatId, '📂 Choose a product category:', {
+        reply_markup: {
+          inline_keyboard: keyboard
+        }
+      });
+  
+    } catch (err) {
+      logErr('❌ /specific failed:', err);
+      bot.sendMessage(chatId, '❌ Failed to load product categories.');
+    }
+  });
+
+  
+  bot.on('callback_query', async (query) => {
+    const chatId = query.message.chat.id;
+    const data = query.data;
+  
+    if (data.startsWith('list_prefix_')) {
+      const prefix = data.replace('list_prefix_', '');
+  
+      try {
+        const snapshot = await db.ref('products').once('value');
+        const products = snapshot.val();
+  
+        if (!products) {
+          return bot.sendMessage(chatId, '📦 No products found.');
+        }
+  
+        const filtered = Object.values(products).filter(p => p.code?.startsWith(prefix));
+  
+        if (filtered.length === 0) {
+          return bot.sendMessage(chatId, '🚫 No products found for this category.');
+        }
+  
+        for (const p of filtered) {
+          const text = `
+  <b>${p.name || 'Unnamed Product'}</b>
+  📦 Code: <code>${p.code}</code>
+  💰 Cost: ${p.cost || 'N/A'}
+  💵 Selling: ${p.selling || 'N/A'}
+🏢 Store: ${p.amount_store || 0}
+🛍️ Suq: ${p.amount_suq || 0}
+🏪 Phoenix Suq: ${p.amount_phoenix_suq || 0}
+🏬 Store 72: ${p.amount_store_72 || 0}
+          `.trim();
+  
+          const opts = {
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [[
+                { text: '✏️ Edit Product', callback_data: `admin_edit_${p.code}` },
+                { text: '🗑️ Add Product', callback_data: `admin_add_product_${p.code}` }
+              ]]
+            }
+          };
+  
+          if (p.image) {
+            try {
+              await bot.sendPhoto(chatId, p.image, {
+                caption: text,
+                ...opts
+              });
+            } catch (err) {
+              logErr(`❌ BAD IMAGE for product ${p.name}:`, err);
+              await bot.sendMessage(
+                chatId,
+                `❌ Bad image for product: ${p.name}`
+              );
+            }
+          } else {
+            await bot.sendMessage(chatId, text, opts);
+          }
+        }
+      } catch (err) {
+        logErr('❌ list_prefix failed:', err);
+        bot.sendMessage(chatId, '❌ Failed to list products.');
+      }
+    }
+  });
+  
+
+  bot.onText(/\/byorder/, async (msg) => {
+    const chatId = msg.chat.id;
+  
+    if (!allowedUsers.includes(chatId)) {
+      console.log(`❌ Unauthorized user attempted to /byorder: ${chatId}`);
+      return;
+    }
+  
+    try {
+      const snapshot = await db.ref('products').once('value');
+      const products = snapshot.val();
+  
+      if (!products) {
+        return bot.sendMessage(chatId, '📦 No products found.');
+      }
+  
+      const codeTypes = {
+        '00': '🛋️ List of Sofas',
+        '02': '🍽️ List of Dining Tables',
+        '03': '🪑 List of Chairs',
+        '04': '🪞 List of Center Tables',
+        '05': '🛏️ List of Beds',
+        '06': '🚗 List of Gari',
+        '07': '☕ List of Coffee Tables',
+        '08': '🖼️ List of Photo Frames',
+        '09': '📚 List of Mentafs',
+        '10': '💡 List of Mabrat',
+        '20': '🛋️ List of Consoles',
+        '30': '📺 List of TV Stands',
+        '40': '🎭 List of Ababa Maskemecha',
+        '50': '🛏️ List of Ferash',
+        '60': '🛋️ List of Fur',
+        '70': '🖥 List of desks',
+        '80': ' List of bed side',
+        '90': ' List of comforts',
+      };
+  
+      // Group codes by type
+      const grouped = {};
+  
+      for (let key in products) {
+        const p = products[key];
+        if (!p.code || p.code.length < 2) continue;
+        const prefix = p.code.substring(0, 2);
+        if (!grouped[prefix]) grouped[prefix] = [];
+        grouped[prefix].push(p.code);
+      }
+  
+      // Send each group
+      for (const prefix of Object.keys(codeTypes)) {
+        const codes = grouped[prefix];
+        if (!codes || codes.length === 0) continue;
+  
+        const title = `<b>${codeTypes[prefix]}</b>`;
+        const codeList = codes.join('\n');
+  
+        await bot.sendMessage(chatId, `${title}\n<code>${codeList}</code>`, {
+          parse_mode: 'HTML'
+        });
+      }
+  
+    } catch (err) {
+      logErr('❌ /byorder failed:', err);
+      bot.sendMessage(chatId, '❌ Failed to load product codes.');
+    }
+  });
+  
+
+
+  bot.onText(/\/cancel/, (msg) => {
+    const chatId = msg.chat.id;
+  
+    let cancelled = false;
+  
+    if (userStates[chatId]) {
+      delete userStates[chatId];
+      cancelled = true;
+    }
+  
+    if (editSessions[chatId]) {
+      delete editSessions[chatId];
+      cancelled = true;
+    }
+  
+    if (addProductSessions[chatId]) {
+      delete addProductSessions[chatId];
+      cancelled = true;
+    }
+  
+    if (cancelled) {
+      bot.sendMessage(chatId, '❌ Operation cancelled.');
+    } else {
+      bot.sendMessage(chatId, 'ℹ️ No active operation to cancel.');
+    }
+  });
+  
+
+  bot.on('message', async (msg) => {
+    const chatId = msg.chat.id;
+  
+const phoenixSession = phoenixFillSessions[chatId];
+
+if (phoenixSession) {
+
+  if (!msg.text || isNaN(msg.text)) {
+    return bot.sendMessage(chatId, "❌ Please enter a valid number.");
+  }
+
+  const amount = parseInt(msg.text);
+  const current = phoenixSession.list[phoenixSession.index];
+
+  await db.ref(`products/${current.key}`).update({
+    amount_phoenix_suq: amount
+  });
+
+  phoenixSession.index++;
+
+  if (phoenixSession.index >= phoenixSession.list.length) {
+    delete phoenixFillSessions[chatId];
+    return bot.sendMessage(chatId, "🎉 Done! All Phoenix stock updated.");
+  }
+
+  const next = phoenixSession.list[phoenixSession.index];
+
+  const caption = `✅ Updated ${current.name}
+
+📦 Product ${phoenixSession.index + 1}/${phoenixSession.list.length}
+
+🛋️ ${next.name}
+🔢 Code: ${next.code}
+
+🏪 Enter Phoenix stock amount:`;
+
+  try {
+
+    if (
+      next.image &&
+      typeof next.image === "string" &&
+      next.image.startsWith("AgA")
+    ) {
+
+      await bot.sendPhoto(chatId, next.image, {
+        caption
+      });
+
+    } else {
+
+      await bot.sendMessage(chatId, caption);
+
+    }
+
+  } catch (err) {
+
+    logErr("❌ NEXT PRODUCT PHOTO ERROR:", err);
+
+    await bot.sendMessage(
+      chatId,
+      `${caption}
+
+⚠️ Image could not be loaded`
+    );
+
+  }
+
+  return;
+}
+
+// ✅ Check if user is allowed
+if (!allowedUsers.includes(chatId)) {
+  console.log(`❌ Unauthorized user attempted to use bot: ${chatId}`);
+  return;
+}
+
+// ───── 📸 Screenshot Upload Flow ─────────────────────
+const screenshotSession = screenshotSessions[chatId];
+
+if (screenshotSession) {
+  console.log('📸 Screenshot flow');
+
+  if (screenshotSession.step === 'awaiting_id' && msg.text) {
+
+    const id = msg.text.trim();
+
+    if (!/^\d{4}$/.test(id)) {
+      return bot.sendMessage(chatId, `❌ Screenshot ID must be exactly 4 digits. Try again.`);
+    }
+
+    const snapshot = await db.ref(`Screenshot_id/${id}`).once('value');
+
+    if (snapshot.exists()) {
+      return bot.sendMessage(
+        chatId,
+        `❌ Screenshot ID *${id}* is already taken. Try a different one:`,
+        { parse_mode: 'Markdown' }
+      );
+    }
+
+    screenshotSession.screenshotId = id;
+    screenshotSession.step = 'awaiting_photo';
+
+    return bot.sendMessage(
+      chatId,
+      `✅ Screenshot ID set to *${id}*\n📤 Now send the screenshot photo:`,
+      { parse_mode: 'Markdown' }
+    );
+  }
+
+  if (screenshotSession.step === 'awaiting_photo') {
+
+    if (msg.photo) {
+
+      const fileId = msg.photo[msg.photo.length - 1].file_id;
+
+      await db.ref(`Screenshot_id/${screenshotSession.screenshotId}`).set({
+        image: fileId,
+        date: new Date().toISOString()
+      });
+
+      delete screenshotSessions[chatId];
+
+      return bot.sendMessage(
+        chatId,
+        `✅ Screenshot saved under ID *${screenshotSession.screenshotId}*`,
+        { parse_mode: 'Markdown' }
+      );
+    }
+
+    if (msg.text && !msg.text.startsWith('/')) {
+      return bot.sendMessage(chatId, `❌ Please send a valid photo.`);
+    }
+  }
+
+  return;
+}
+const addSession = addProductSessions[chatId];
+if (addSession && msg.text && !isNaN(msg.text)) {
+  console.log('➕ Add Product flow');
+  const amountToAdd = parseInt(msg.text);
+
+  const locationField = LOCATION_FIELD[addSession.location] || 'amount_store';
+
+  const current = parseInt(addSession.data[locationField] || '0');
+  const newAmount = current + amountToAdd;
+
+  await db.ref(`products/${addSession.key}`).update({
+    [locationField]: newAmount.toString()
+  });
+
+  await db.ref('added_product').push({
+    name: addSession.data.name,
+    code: addSession.data.code,
+    amount_added: amountToAdd,
+    date_added: Date.now(),
+    new_amount: newAmount,
+    location: addSession.location
+  });
+
+  await bot.sendMessage(chatId, `✅ Updated ${LOCATION_LABELS[addSession.location] || addSession.location.toUpperCase()} quantity.\nNew total: ${newAmount}`);
+  delete addProductSessions[chatId];
+  return;
+}
+    // ───── ✏️ Edit Product Flow ─────────────────────
+    const editSession = editSessions[chatId];
+    if (editSession) {
+      console.log('✏️ Edit Product flow');
+  
+      const updateAndReturn = (field, value) => {
+        editSession.data[field] = value;
+        editSession.step = 'menu';
+        sendEditMenu(chatId, editSession.data);
+        bot.sendPhoto(chatId, editSession.data.image, { caption: `9) 🖼️ Current Image` });
+      };
+  
+      if (editSession.step === 'awaiting_code' && msg.text) {
+        const code = msg.text.trim();
+        const products = (await db.ref('products').once('value')).val();
+        let foundKey = null;
+  
+        for (let key in products) {
+          if (products[key].code === code) {
+            foundKey = key;
+            break;
+          }
+        }
+  
+        if (!foundKey) {
+          delete editSessions[chatId];
+          return bot.sendMessage(chatId, '❌ Product code check አርጉ.');
+        }
+  
+        editSession.key = foundKey;
+        editSession.original = products[foundKey];
+        editSession.data = { ...products[foundKey] };
+        editSession.step = 'menu';
+  
+        sendEditMenu(chatId, editSession.data);
+        return bot.sendPhoto(chatId, editSession.data.image, { caption: `9) 🖼️ Current Image` });
+      }
+  
+      if (editSession.step === 'menu' && msg.text) {
+        switch (msg.text.trim()) {
+          case '1': editSession.step = 'edit_name'; return bot.sendMessage(chatId, `✏️ Enter new name:`);
+          case '2': editSession.step = 'edit_code'; return bot.sendMessage(chatId, `✏️ Enter new code:`);
+          case '3': editSession.step = 'edit_cost'; return bot.sendMessage(chatId, `✏️ Enter new cost price:`);
+          case '4': editSession.step = 'edit_selling'; return bot.sendMessage(chatId, `✏️ Enter new selling price:`);
+          case '5': editSession.step = 'edit_store'; return bot.sendMessage(chatId, `✏️ Enter new store amount:`);
+          case '6': editSession.step = 'edit_suq'; return bot.sendMessage(chatId, `✏️ Enter new suq amount:`);
+          case '7': editSession.step = 'edit_phoenix'; return bot.sendMessage(chatId, `✏️ Enter new Phoenix Suq amount:`);
+          case '8': editSession.step = 'edit_store72'; return bot.sendMessage(chatId, `✏️ Enter new Store 72 amount:`);
+          case '9': editSession.step = 'edit_image'; return bot.sendMessage(chatId, `📸 Send new photo:`);
+  
+          case '10':
+            await db.ref('products/' + editSession.key).update({
+              ...editSession.data,
+              updatedAt: Date.now()
+            });
+  
+            const adminText = `
+  ✏️ Product Updated:
+  
+  1) ስም: ${editSession.data.name}
+  2) የተገዛበት ዋጋ: ${editSession.data.cost || 'N/A'}
+  3) የሚሸጥበት ዋጋ: ${editSession.data.selling || 'N/A'}
+  4) Store: ${editSession.data.amount_store || 'N/A'}
+  5) Suq: ${editSession.data.amount_suq || 'N/A'}
+  6) Phoenix Suq: ${editSession.data.amount_phoenix_suq || 'N/A'}
+  7) Store 72: ${editSession.data.amount_store_72 || 'N/A'}
+  👤 Edited by: @${msg.from.username || msg.from.first_name}
+            `.trim();
+  
+            await bot.sendPhoto(process.env.ADMIN_CHAT_ID, editSession.data.image, {
+              caption: adminText,
+              reply_markup: {
+                inline_keyboard: [[
+                  { text: '✏️ Edit Product', callback_data: `admin_edit_${editSession.data.code}` },
+                  { text: '🗑️ Add Product', callback_data: `admin_add_product_${editSession.data.code}` }
+                ]]
+              }
+            });
+  
+            bot.sendMessage(chatId, '✅ Product updated successfully.');
+            delete editSessions[chatId];
+            return;
+  
+          default:
+            if (!msg.text.startsWith('/')) {
+              return bot.sendMessage(chatId, '❌ Invalid choice. Type a number from 1 to 10.');
+            }
+            return;
+        }
+      }
+  
+      if (editSession.step === 'edit_name' && msg.text) return updateAndReturn('name', msg.text);
+      if (editSession.step === 'edit_code' && msg.text) return updateAndReturn('code', msg.text);
+      if (editSession.step === 'edit_cost' && msg.text) return updateAndReturn('cost', msg.text);
+      if (editSession.step === 'edit_selling' && msg.text) return updateAndReturn('selling', msg.text);
+      if (editSession.step === 'edit_store' && msg.text) return updateAndReturn('amount_store', msg.text);
+      if (editSession.step === 'edit_suq' && msg.text) return updateAndReturn('amount_suq', msg.text);
+      if (editSession.step === 'edit_phoenix' && msg.text) return updateAndReturn('amount_phoenix_suq', msg.text);
+      if (editSession.step === 'edit_store72' && msg.text) return updateAndReturn('amount_store_72', msg.text);
+      if (editSession.step === 'edit_image' && msg.photo) {
+        const fileId = msg.photo[msg.photo.length - 1].file_id;
+        return updateAndReturn('image', fileId);
+      }
+  
+      return;
+    }
+  
+    // ───── 🆕 New Product Creation Flow ─────────────────────
+    const userSession = userStates[chatId];
+    if (userSession) {
+        if (msg.text && msg.text.startsWith('/')) {
+    delete userStates[chatId];
+    return bot.sendMessage(chatId, '🚫 Flow cancelled.');
+  }
+      console.log('🆕 Add New Product flow');
+  
+      const step = userSession.step;
+      const text = msg.text;
+  
+      if (step === 'awaiting_image') {
+        if (msg.photo) {
+          // Sent as photo
+          userSession.data.image = msg.photo[msg.photo.length - 1].file_id;
+        } else if (msg.document && msg.document.mime_type && msg.document.mime_type.startsWith('image/')) {
+          // Sent as document
+          userSession.data.image = msg.document.file_id;
+        } else {
+          return bot.sendMessage(chatId, '❌ Please send a valid image.');
+        }
+      
+        userSession.step = 'awaiting_name';
+        return bot.sendMessage(chatId, '📝 Send product name:');
+      }
+      
+  
+      if (step === 'awaiting_name' && text) {
+        userSession.data.name = text;
+        userSession.step = 'awaiting_code';
+        return bot.sendMessage(chatId, '🔢 Send product code:');
+      }
+  
+      if (step === 'awaiting_code' && text) {
+        userSession.data.code = text;
+        userSession.step = 'awaiting_cost';
+        return bot.sendMessage(chatId, '💰 Send cost price or type Skip:');
+      }
+  
+      if (step === 'awaiting_cost' && text) {
+        userSession.data.cost = text.toLowerCase() === 'skip' ? null : text;
+        userSession.step = 'awaiting_selling';
+        return bot.sendMessage(chatId, '💵 Send selling price or type Skip:');
+      }
+  
+      if (step === 'awaiting_selling' && text) {
+        userSession.data.selling = text.toLowerCase() === 'skip' ? null : text;
+        userSession.step = 'awaiting_store';
+        return bot.sendMessage(chatId, '📦 Enter store amount or Skip:');
+      }
+  if (step === 'awaiting_store' && text) {
+  userSession.data.amount_store =
+    text.toLowerCase() === 'skip' ? null : text;
+
+  userSession.step = 'awaiting_suq';
+  return bot.sendMessage(chatId, '🏪 Enter Suq amount or Skip:');
+}
+
+if (step === 'awaiting_suq' && text) {
+  userSession.data.amount_suq =
+    text.toLowerCase() === 'skip' ? null : text;
+
+  userSession.step = 'awaiting_phoenix_suq';
+  return bot.sendMessage(chatId, '🏪 Enter Phoenix Suq amount or Skip:');
+}
+
+if (step === 'awaiting_phoenix_suq' && text) {
+  userSession.data.amount_phoenix_suq =
+    text.toLowerCase() === 'skip' ? null : text;
+
+  userSession.step = 'awaiting_store_72';
+  return bot.sendMessage(chatId, '🏬 Enter Store 72 amount or Skip:');
+}
+
+if (step === 'awaiting_store_72' && text) {
+  userSession.data.amount_store_72 =
+    text.toLowerCase() === 'skip' ? null : text;
+
+  const newRef = db.ref('products').push();
+
+  await newRef.set({
+    ...userSession.data,
+    createdBy: chatId,
+    createdAt: Date.now()
+  });
+
+  const adminMsg = `
+🆕 አዲስ እቃ ተመዝግቧል:
+
+📝 ስም: ${userSession.data.name}
+🔢 Code: ${userSession.data.code}
+💰 Cost: ${userSession.data.cost || 'N/A'}
+💵 Selling: ${userSession.data.selling || 'N/A'}
+📦 Store: ${userSession.data.amount_store || 'N/A'}
+🏪 Suq: ${userSession.data.amount_suq || 'N/A'}
+🏪 Phoenix Suq: ${userSession.data.amount_phoenix_suq || 'N/A'}
+🏬 Store 72: ${userSession.data.amount_store_72 || 'N/A'}
+👤 From: @${msg.from.username || msg.from.first_name}
+  `.trim();
+
+  await bot.sendPhoto(process.env.ADMIN_CHAT_ID, userSession.data.image, {
+    caption: adminMsg,
+    reply_markup: {
+      inline_keyboard: [[
+        {
+          text: '✏️ Edit Product',
+          callback_data: `admin_edit_${userSession.data.code}`
+        },
+        {
+          text: '🗑️ Add Product',
+          callback_data: `admin_add_product_${userSession.data.code}`
+        }
+      ]]
+    }
+  });
+
+  bot.sendMessage(chatId, '✅ Product added and sent to admin.');
+  delete userStates[chatId];
+  return;
+}
+    }
+  
+  });
+  
+  
+
+
+
+const { authenticator } = require('otplib');
+const qrcode = require('qrcode');
+
+// Generate QR for admin to scan (run this once)
+app.get('/totp/send-setup', async (req, res) => {
+  const adminId = req.query.admin;
+  const ref = db.ref(`admin_secrets/${adminId}`);
+  const dataSnap = await ref.once('value');
+  const data = dataSnap.val();
+
+  if (data?.secret) {
+    // Secret exists, reuse it
+    const otpauth = authenticator.keyuri(adminId, 'BYD-Furniture', data.secret);
+    qrcode.toDataURL(otpauth, (err, imageUrl) => {
+      if (err) return res.status(500).json({ success: false });
+      return res.json({ success: true, qrImage: imageUrl });
+    });
+  } else {
+    // No secret yet, generate & save
+    const secret = authenticator.generateSecret();
+    await ref.set({ secret, setupComplete: false, setupTime: Date.now() });
+
+    const otpauth = authenticator.keyuri(adminId, 'BYD-Furniture', secret);
+    qrcode.toDataURL(otpauth, (err, imageUrl) => {
+      if (err) return res.status(500).json({ success: false });
+      res.json({ success: true, qrImage: imageUrl });
+    });
+  }
+});
+
+
+app.post('/totp/verify', async (req, res) => {
+  const { adminId, code } = req.body;
+  const ref = db.ref(`admin_secrets/${adminId}`);
+  const snapshot = await ref.once('value');
+  const data = snapshot.val();
+
+  if (!data?.secret) {
+    return res.status(400).json({ success: false, message: 'No secret found' });
+  }
+
+  // Check for re-use
+  if (data.lastUsedCode === code) {
+    return res.status(403).json({ success: false, message: 'Code already used' });
+  }
+
+  // Validate TOTP code
+  const isValid = authenticator.check(code, data.secret);
+
+  if (isValid) {
+    // Save the used code to prevent replay
+    await ref.update({ lastUsedCode: code, lastUsedAt: Date.now() });
+    return res.json({ success: true });
+  } else {
+    return res.status(403).json({ success: false, message: 'Invalid code' });
+  }
+});
+
+
+bot.onText(/\/help/, (msg) => {
+  const chatId = msg.chat.id;
+
+  // ✅ Check if user is allowed
+  if (!allowedUsers.includes(chatId)) {
+    console.log(`❌ Unauthorized user attempted to /help: ${chatId}`);
+    return;
+  }
+
+  const helpText = `
+      📖 *Bot Commands Guide*
+
+      /start - Connect to the bot
+      /store - Add a new product
+      /edit - Edit an existing product
+      /list - View all products
+      /specific - View products by category
+      /byorder - View product codes by category
+      /screenshot - Upload payment screenshot
+      /photo - Test sending an image
+      /cancel - Cancel current operation
+
+      ⚙️ *Extra Features*
+      • Add stock / transfer stock via buttons (now including Store 72)
+      • Real-time purchase notifications
+      • Automatic stock updates
+
+      💡 Tip: Always use /cancel if you get stuck in a process.
+        `;
+
+  bot.sendMessage(chatId, helpText, {
+    parse_mode: "Markdown"
+  });
+});
+
+
+const phoenixFillSessions = {};
+
+bot.onText(/\/fill_phoenix_stock/, async (msg) => {
+  const chatId = msg.chat.id;
+
+  if (!allowedUsers.includes(chatId)) return;
+
+  const snapshot = await db.ref('products').once('value');
+  const products = snapshot.val() || {};
+
+  const list = Object.entries(products)
+    .filter(([_, p]) =>
+      p.amount_phoenix_suq === undefined ||
+      p.amount_phoenix_suq === null ||
+      p.amount_phoenix_suq === "" ||
+      isNaN(p.amount_phoenix_suq)
+    )
+    .map(([key, p]) => ({
+      key,
+      ...p
+    }));
+
+  if (list.length === 0) {
+    return bot.sendMessage(
+      chatId,
+      "✅ All products already have Phoenix stock."
+    );
+  }
+
+  phoenixFillSessions[chatId] = {
+    list,
+    index: 0
+  };
+
+  const current = list[0];
+
+  const caption = `📦 Product 1/${list.length}
+
+🛋️ ${current.name}
+🔢 Code: ${current.code}
+
+🏪 Enter Phoenix stock amount:`;
+
+  try {
+    if (
+      current.image &&
+      typeof current.image === "string" &&
+      current.image.startsWith("AgA")
+    ) {
+      await bot.sendPhoto(chatId, current.image, {
+        caption
+      });
+    } else {
+      await bot.sendMessage(chatId, caption);
+    }
+  } catch (err) {
+    logErr("❌ PHOTO ERROR:", err);
+
+    await bot.sendMessage(
+      chatId,
+      `${caption}
+
+⚠️ Image could not be loaded`
+    );
+  }
 });
