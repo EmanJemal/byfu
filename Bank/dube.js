@@ -29,20 +29,16 @@
   </dialog>`);
   $('heading').insertAdjacentHTML('afterend', '<button type="button" id="dubeOpen">ዱቤ ተከፈለ</button>');
 
-  // Dube payments are saved with the bank's expenses, but they are money coming IN
+  // Dube is what the shop OWES: its expenses are credit purchases, payments come out of a real bank
   build = function (all = false) {
     const list = baseBuild(all);
     const everything = all ? list : baseBuild(true); // debt ignores the date filter
     const paid = everything.flatMap((a) => a.expenses.filter((e) => e.dubeFrom));
-    list.forEach((a) => {
-      a.dubeIn = a.expenses.filter((e) => e.dubeFrom);
-      a.expenses = a.expenses.filter((e) => !e.dubeFrom);
-      a.left += 2 * sum(a.dubeIn); // undo the subtraction, then add
-      if (isDube(a)) {
-        const full = everything.find((x) => x.id === a.id);
-        a.payments = paid.filter((p) => p.dubeFrom === a.id);
-        a.left = a.capital + sum(full.sales) - sum(a.payments); // still owed
-      }
+    list.filter(isDube).forEach((a) => {
+      const full = everything.find((x) => x.id === a.id);
+      a.payments = paid.filter((p) => p.dubeFrom === a.id);
+      a.bought = a.capital + sum(full.expenses);
+      a.left = a.bought - sum(a.payments); // still owed
     });
     return list;
   };
@@ -59,8 +55,8 @@
     const cash = list.filter((a) => !isDube(a));
 
     $('totals').replaceChildren();
-    [['ከሽያጭ የገባ', sum(cash.flatMap((a) => [...a.sales, ...a.dubeIn]))],
-     ['ወጪ', sum(list.flatMap((a) => a.expenses))],
+    [['ከሽያጭ የገባ', sum(cash.flatMap((a) => a.sales))],
+     ['ወጪ', sum(cash.flatMap((a) => a.expenses))],
      ['ቀሪ', cash.reduce((t, a) => t + a.left, 0)],
      ['ያልተከፈለ ዱቤ', list.filter(isDube).reduce((t, a) => t + a.left, 0)]]
       .forEach(([label, value]) => el('b', birr(value), el('div', label, $('totals'))));
@@ -72,12 +68,10 @@
       if (isDube(a)) {
         button.classList.add('credit');
         figures.replaceChildren();
-        el('span', 'የተሰጠ ዱቤ: ' + birr(a.capital + sum(a.sales)), figures);
+        el('span', 'በዱቤ የተገዛ: ' + birr(a.bought), figures);
         el('span', 'የተከፈለ: ' + birr(sum(a.payments)), figures);
         el('span', 'ቀሪ ዱቤ: ' + birr(a.left), figures);
         creditNodes.push(button);
-      } else if (a.dubeIn.length) {
-        el('span', 'ከዱቤ: ' + birr(sum(a.dubeIn)), figures);
       }
     });
     const title = [...$('list').querySelectorAll('h2')].find((h) => h.textContent === 'DUBE');
@@ -87,23 +81,17 @@
       $('list').append(title, ...creditNodes); // credit goes last
     }
 
-    [...$('spendFrom').options].forEach((o) => { if (o.value.startsWith('dube|')) o.remove(); });
-
     const a = list.find((x) => x.id === selected);
     if (!a) return;
     const credit = isDube(a);
     $('details').classList.toggle('credit', credit);
     $('dubeOpen').hidden = credit || !a.acc;
     $('transfers').parentElement.hidden = $('transfers').parentElement.previousElementSibling.hidden = credit;
-    $('spend').hidden = !credit && !a.acc;
-    $('spend').querySelector('h2').textContent = credit ? 'የዱቤ ክፍያዎች' : 'ግዢ እና ወጪዎች';
-    if (credit) {
-      $('heading').textContent = `${a.name}። ቀሪ ዱቤ ${birr(a.left)}`;
-      paintExpenses(newest(a.payments));
-    } else {
-      $('heading').children[0].textContent = 'ገቢ ' + birr(sum(a.sales) + sum(a.dubeIn));
-      paintExpenses(newest([...a.expenses, ...a.dubeIn]));
-    }
+    $('spend').hidden = !a.acc;
+    $('spend').querySelector('h2').textContent = credit ? 'የዱቤ ግዢዎች እና ክፍያዎች' : 'ግዢ እና ወጪዎች';
+    $('sales').parentElement.hidden = $('sales').parentElement.previousElementSibling.hidden = credit && !a.sales.length;
+    if (credit) $('heading').textContent = `${a.name}። ቀሪ ዱቤ ${birr(a.left)}`;
+    paintExpenses(newest(credit ? [...a.expenses, ...a.payments] : a.expenses));
   };
   $('since').oninput = render;
 
@@ -122,7 +110,7 @@
     const into = all.find((a) => a.id === selected);
     form.reset();
     fill(form.credit, credits.map((a) => [a.id, `${a.name} ${a.number} (ቀሪ ${birr(a.left)})`]));
-    $('dubeInto').textContent = `የሚገባበት: ${into.bank.toUpperCase()}: ${into.name}`;
+    $('dubeInto').textContent = `የሚከፈልበት: ${into.bank.toUpperCase()}: ${into.name}`;
     $('dubeModal').showModal();
   };
   $('dubeClose').onclick = () => $('dubeModal').close();
